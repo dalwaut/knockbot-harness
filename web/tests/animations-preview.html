@@ -1,0 +1,607 @@
+<!doctype html><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KnockBot agent animations</title>
+<!--
+  A PREVIEW ONLY. Nothing here is wired into the app. It shows candidate
+  animations for the agent icon so one set can be chosen before any of it goes
+  into web/app.js and web/style.css.
+
+  Run it:
+    cd web/tests && python3 -m http.server 8130 --bind 127.0.0.1
+    open http://127.0.0.1:8130/animations-preview.html
+
+  Everything between "ANIMATION CSS START" and "ANIMATION CSS END" is written to
+  be lifted into style.css as it stands. The icon markup it expects is built by
+  iconAnimated() below, which is icon() from app.js plus three things:
+    1. a class on the <svg> (kb-icon, and the anim-* class)
+    2. a <g class="kb-body"> round the whole drawing (the body moves)
+    3. a <g class="kb-eyes"> INSIDE the tilt/lift <g> (the eyes move), holding
+       the two rects (kb-eye kb-eye-l / kb-eye-r) and one hidden arc path
+       (kb-arc) used for ^ ^ happy eyes.
+  The tilt/lift <g> keeps its transform ATTRIBUTE. A CSS transform on an element
+  replaces its transform attribute outright, so anything animated lives on its
+  own element and never on the one carrying the agent's identity.
+-->
+<style>
+/* ---------------------------------------------------------------- page chrome */
+:root{
+  --bg:#0b0b0c; --card:#1a1a1d; --edge:#26262b;
+  --ink:#f2f2f3; --ink-2:#9a9aa2; --ink-3:#6a6a72;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1180px;margin:0 auto;padding-block:28px 80px;padding-inline:20px}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}
+.sub{color:var(--ink-2);margin:0 0 16px;max-width:80ch}
+.note{color:var(--ink-3);font-size:12px;max-width:90ch;margin:6px 0}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 6px;
+  position:sticky;top:0;z-index:5;background:var(--bg);padding-block:10px;
+  border-bottom:1px solid var(--edge)}
+.controls button,.controls select{background:var(--card);color:var(--ink);
+  border:1px solid var(--edge);border-radius:8px;padding:6px 11px;font:inherit;font-size:13px;
+  cursor:pointer;transition:background 120ms ease,border-color 120ms ease}
+.controls button:hover{border-color:#3a3a42}
+.controls button[aria-pressed="true"]{background:var(--ink);color:#0b0b0c;border-color:var(--ink)}
+.controls label{color:var(--ink-2);font-size:12px;display:inline-flex;align-items:center;gap:6px}
+.controls input[type=range]{width:120px;accent-color:#9a9aa2}
+#status{margin-left:auto;font-size:12px;color:var(--ink-3)}
+#status.bad{color:#f87171}
+
+.group{font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--ink-3);margin:34px 0 4px}
+.row{display:grid;grid-template-columns:minmax(200px,250px) 1fr;gap:18px;align-items:center;
+  padding:16px 0;border-top:1px solid #1e1e22}
+.label .cls{font-size:13px;color:var(--ink)}
+.label .what{color:var(--ink-2);font-size:13px;margin:3px 0 6px}
+.label .suits{display:inline-block;font-size:12px;color:var(--ink-2);border:1px solid var(--edge);
+  border-radius:999px;padding:1px 9px}
+.demo{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center}
+.big{display:flex;flex-wrap:wrap;gap:10px}
+/* Same ring the profile pane uses: a 108px disc holding an 84px icon. */
+.ring{width:108px;height:108px;border-radius:50%;display:grid;place-items:center;
+  background:var(--card);border:1px solid var(--edge)}
+.small{display:grid;grid-template-columns:repeat(6,26px);gap:8px 10px;padding:8px 10px;
+  border:1px solid var(--edge);border-radius:10px}
+@media (max-width:720px){ .row{grid-template-columns:1fr} .ring{width:96px;height:96px} }
+
+/* Pause everything: freeze every animation where it stands. */
+body.paused .kb-icon, body.paused .kb-icon *{animation-play-state:paused !important}
+
+/* ====================================================== ANIMATION CSS START */
+/* The icon draws outside its 100x100 box when it jumps or rolls. */
+.kb-icon{overflow:visible}
+
+/* transform-box decides what a transform-origin is measured against.
+   view-box: the 100x100 drawing, so 50px 50px is the centre and 50px 92px the
+   feet, whichever silhouette it is. fill-box: the element's own bounds, so an
+   eye blinks about its own middle and not the middle of the icon. */
+.kb-body{transform-box:view-box;transform-origin:50px 50px}
+.kb-eyes{transform-box:fill-box;transform-origin:center}
+.kb-eye{transform-box:fill-box;transform-origin:center}
+.kb-arc{opacity:0}
+
+/* Every animation below takes var(--kb-delay) as its delay. In the app it would
+   be a negative offset derived from the agent's id, so twenty agents in a list
+   do not all blink in the same frame. */
+
+/* ---- shared keyframes */
+@keyframes kb-blink{          /* one blink, then a long gap */
+  0%,92%,96%,100%{transform:scaleY(1)}
+  94%{transform:scaleY(.1)}
+}
+
+/* ---- anim-idle: looks slowly left, then right, then back; blinks now and then */
+.anim-idle .kb-eyes{animation:kb-look-around 10s cubic-bezier(.45,0,.55,1) var(--kb-delay,0s) infinite}
+.anim-idle .kb-eye{animation:kb-blink 7s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-look-around{
+  0%,16%{transform:translate(0,0)}
+  26%,44%{transform:translate(-6px,0)}
+  56%,74%{transform:translate(6px,0)}
+  84%,100%{transform:translate(0,0)}
+}
+
+/* ---- anim-blink: nothing but a blink, with an occasional double blink */
+.anim-blink .kb-eye{animation:kb-blink-double 9s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-blink-double{
+  0%,44%,48%,88%,91%,94%,100%{transform:scaleY(1)}
+  46%,89.5%,92.5%{transform:scaleY(.1)}
+}
+
+/* ---- anim-working: reads line by line - slow sweep right, quick return, next line */
+.anim-working .kb-eyes{animation:kb-scan-lines 5.4s ease-in-out var(--kb-delay,0s) infinite}
+.anim-working .kb-eye{animation:kb-blink 11s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-scan-lines{
+  0%{transform:translate(-5px,-3px)}
+  28%{transform:translate(5px,-3px)}
+  33%{transform:translate(-5px,0)}
+  61%{transform:translate(5px,0)}
+  66%{transform:translate(-5px,3px)}
+  94%{transform:translate(5px,3px)}
+  100%{transform:translate(-5px,-3px)}
+}
+
+/* ---- anim-typing: eyes down at the work, a small tick-tick rhythm in the body */
+.anim-typing .kb-eyes{transform:translate(0,5px)}
+.anim-typing .kb-body{transform-origin:50px 92px;
+  animation:kb-tick 1.6s ease-in-out var(--kb-delay,0s) infinite}
+.anim-typing .kb-eye{animation:kb-blink 9s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-tick{
+  0%,30%,60%,100%{transform:translateY(0)}
+  15%,45%{transform:translateY(1.6px)}
+}
+
+/* ---- anim-squint: narrows the eyes, leans in a touch, reads something small */
+.anim-squint .kb-eye{animation:kb-squint 6s ease-in-out var(--kb-delay,0s) infinite}
+.anim-squint .kb-eyes{animation:kb-squint-scan 6s ease-in-out var(--kb-delay,0s) infinite}
+.anim-squint .kb-body{animation:kb-lean-in 6s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-squint{
+  0%,100%{transform:scaleY(1)}
+  12%,82%{transform:scaleY(.42)}
+}
+@keyframes kb-squint-scan{
+  0%,12%,82%,100%{transform:translate(0,0)}
+  30%{transform:translate(-2px,0)}
+  50%{transform:translate(2px,0)}
+  68%{transform:translate(-1px,0)}
+}
+@keyframes kb-lean-in{
+  0%,100%{transform:scale(1)}
+  12%,82%{transform:scale(1.04)}
+}
+
+/* ---- anim-thinking: glances up and to one side, and stays there, drifting.
+   Two animations on one element: a one-shot glance that holds its end state,
+   then a loop that starts where the glance ended. So entering the state eases
+   into the pose instead of snapping to it - the pattern any posed state
+   (asleep, sad, typing) could use in the app. */
+.anim-thinking .kb-eyes{animation:
+  kb-glance-up .8s cubic-bezier(.22,.61,.36,1) var(--kb-delay,0s) both,
+  kb-think-drift 7s ease-in-out calc(var(--kb-delay,0s) + .8s) infinite}
+.anim-thinking .kb-body{transform-origin:50px 80px;
+  animation:kb-think-tilt 7s ease-in-out var(--kb-delay,0s) infinite}
+.anim-thinking .kb-eye{animation:kb-blink 6s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-glance-up{ from{transform:translate(0,0)} to{transform:translate(5px,-6px)} }
+@keyframes kb-think-drift{
+  0%,100%{transform:translate(5px,-6px)}
+  35%{transform:translate(3px,-7px)}
+  65%{transform:translate(6px,-5px)}
+}
+@keyframes kb-think-tilt{
+  0%,100%{transform:rotate(2deg)}
+  50%{transform:rotate(4deg)}
+}
+
+/* ---- anim-researching: curious - looks up and around, head tilting with it */
+.anim-researching .kb-eyes{animation:kb-look-up-around 9s cubic-bezier(.45,0,.55,1) var(--kb-delay,0s) infinite}
+.anim-researching .kb-body{transform-origin:50px 80px;
+  animation:kb-curious-tilt 9s cubic-bezier(.45,0,.55,1) var(--kb-delay,0s) infinite}
+.anim-researching .kb-eye{animation:kb-blink 8s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-look-up-around{
+  0%,6%,94%,100%{transform:translate(0,0)}
+  16%,30%{transform:translate(-5px,-6px)}
+  44%,58%{transform:translate(5px,-7px)}
+  72%,84%{transform:translate(0,-4px)}
+}
+@keyframes kb-curious-tilt{
+  0%,6%,94%,100%{transform:rotate(0)}
+  16%,30%{transform:rotate(-4deg)}
+  44%,58%{transform:rotate(4deg)}
+  72%,84%{transform:rotate(0)}
+}
+
+/* ---- anim-waiting: looks straight at you, eyes a little wider, a slow pulse */
+.anim-waiting .kb-body{animation:kb-pulse 3s ease-in-out var(--kb-delay,0s) infinite alternate}
+.anim-waiting .kb-eye{animation:kb-attentive 6s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-pulse{ from{transform:scale(1)} to{transform:scale(1.045)} }
+@keyframes kb-attentive{  /* wide-open eyes that still blink */
+  0%,88%,94%,100%{transform:scale(1.08,1.08)}
+  91%{transform:scale(1.08,.1)}
+}
+
+/* ---- anim-done: one contented nod with eyes closed ^ ^, then open again */
+.anim-done .kb-body{transform-origin:50px 92px;
+  animation:kb-done-nod 6s ease-in-out var(--kb-delay,0s) infinite}
+.anim-done .kb-eye{animation:kb-done-eyes 6s ease-in-out var(--kb-delay,0s) infinite}
+.anim-done .kb-arc{animation:kb-done-arc 6s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-done-nod{
+  0%,12%,30%,100%{transform:translateY(0)}
+  20%{transform:translateY(3px)}
+}
+@keyframes kb-done-eyes{
+  0%,6%,66%,100%{transform:scaleY(1)}
+  10%,62%{transform:scaleY(0)}
+}
+@keyframes kb-done-arc{
+  0%,7%,64%,100%{opacity:0}
+  10%,62%{opacity:1}
+}
+
+/* ---- anim-happy: ^ ^ eyes and a soft bob. The rects fold away, the arc shows. */
+.anim-happy .kb-eye{transform:scaleY(0)}
+.anim-happy .kb-arc{opacity:1}
+.anim-happy .kb-body{animation:kb-bob 1.4s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-bob{
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(-3px)}
+}
+
+/* ---- anim-sad: eyes dropped low and tipped hard into / \ (inner ends up);
+   body slumped lower and a little narrower; a slow sigh every 7s.
+   The resting pose is set outside the animations too, so reduced motion keeps
+   it. At 26px only a big tilt (36deg) survives, and only on eyes that stay
+   long and thin - shortening them turns a tilted capsule into a dot. Straight
+   slashes also keep it apart from the curved ^ ^ of happy. */
+.anim-sad .kb-body{transform-origin:50px 92px;transform:translateY(2px) scale(.95,.92);
+  animation:kb-sigh 7s ease-in-out var(--kb-delay,0s) infinite}
+.anim-sad .kb-eyes{transform:translate(0,6px);
+  animation:kb-sad-eyes 7s ease-in-out var(--kb-delay,0s) infinite}
+.anim-sad .kb-eye-l{transform:rotate(36deg) scale(.8,.9);
+  animation:kb-sad-eye-l 7s ease-in-out var(--kb-delay,0s) infinite}
+.anim-sad .kb-eye-r{transform:rotate(-36deg) scale(.8,.9);
+  animation:kb-sad-eye-r 7s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-sigh{            /* rest, breathe in, let it all out, settle */
+  0%,78%,100%{transform:translateY(2px) scale(.95,.92)}
+  30%{transform:translateY(0) scale(.96,.96)}
+  55%{transform:translateY(4px) scale(.93,.88)}
+}
+@keyframes kb-sad-eyes{
+  0%,78%,100%{transform:translate(0,6px)}
+  30%{transform:translate(0,4px)}
+  55%{transform:translate(0,9px)}
+}
+@keyframes kb-sad-eye-l{
+  0%,78%,100%{transform:rotate(36deg) scale(.8,.9)}
+  30%{transform:rotate(32deg) scale(.8,.95)}
+  55%{transform:rotate(40deg) scale(.8,.8)}
+}
+@keyframes kb-sad-eye-r{
+  0%,78%,100%{transform:rotate(-36deg) scale(.8,.9)}
+  30%{transform:rotate(-32deg) scale(.8,.95)}
+  55%{transform:rotate(-40deg) scale(.8,.8)}
+}
+
+/* ---- anim-tired: half-closed lids drooping shut, then catching itself.
+   Lids close from the top, so the eye scales about its lower edge. */
+.anim-tired .kb-eye{transform-origin:50% 100%;
+  animation:kb-lids 8s ease-in-out var(--kb-delay,0s) infinite}
+.anim-tired .kb-eyes{animation:kb-droop 8s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-lids{
+  0%,100%{transform:scaleY(.5)}
+  45%{transform:scaleY(.32)}
+  62%{transform:scaleY(.12)}
+  66%{transform:scaleY(.6)}
+  74%{transform:scaleY(.46)}
+}
+@keyframes kb-droop{
+  0%,100%{transform:translate(0,1px)}
+  62%{transform:translate(0,4px)}
+  66%{transform:translate(0,0)}
+}
+
+/* ---- anim-asleep: eyes shut to lines, breathing slowly */
+.anim-asleep .kb-eye{transform:scaleY(.2)}
+.anim-asleep .kb-eyes{transform:translate(0,3px)}
+.anim-asleep .kb-body{transform-origin:50px 92px;
+  animation:kb-breathe 4.5s ease-in-out var(--kb-delay,0s) infinite alternate}
+@keyframes kb-breathe{ from{transform:scale(1,1)} to{transform:scale(1.02,1.035)} }
+
+/* ---- anim-nod: two small nods - "got it" */
+.anim-nod .kb-body{transform-origin:50px 92px;
+  animation:kb-nod 3.6s ease-in-out var(--kb-delay,0s) infinite}
+.anim-nod .kb-eyes{animation:kb-nod-eyes 3.6s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-nod{
+  0%,16%,32%,100%{transform:translateY(0)}
+  8%,24%{transform:translateY(2.5px)}
+}
+@keyframes kb-nod-eyes{
+  0%,16%,32%,100%{transform:translate(0,0)}
+  8%,24%{transform:translate(0,2px)}
+}
+
+/* ---- anim-double-take: looks away, glances back, looks away - then snaps back wide-eyed */
+.anim-double-take .kb-eyes{animation:kb-dt-eyes 5s cubic-bezier(.45,0,.55,1) var(--kb-delay,0s) infinite}
+.anim-double-take .kb-eye{animation:kb-dt-widen 5s ease-out var(--kb-delay,0s) infinite}
+.anim-double-take .kb-body{animation:kb-dt-jolt 5s ease-out var(--kb-delay,0s) infinite}
+@keyframes kb-dt-eyes{
+  0%,8%,90%,100%{transform:translate(0,0)}
+  16%,30%{transform:translate(-7px,0)}
+  34%,38%{transform:translate(0,0)}
+  42%,48%{transform:translate(-7px,0)}
+  52%{transform:translate(0,0)}
+}
+@keyframes kb-dt-widen{
+  0%,50%,80%,100%{transform:scale(1,1)}
+  53%,70%{transform:scale(1.15,1.25)}
+}
+@keyframes kb-dt-jolt{
+  0%,50%,62%,100%{transform:translateY(0)}
+  53%{transform:translateY(-2px)}
+}
+
+/* ---- anim-dizzy: eyes circle slowly, body sways.
+   rotate(a) translate(3px) rotate(-a) is a pure translation round a circle -
+   the two rotations cancel, so the eyes orbit without turning over. */
+.anim-dizzy .kb-eyes{animation:kb-orbit 2.4s linear var(--kb-delay,0s) infinite}
+.anim-dizzy .kb-body{transform-origin:50px 92px;
+  animation:kb-sway 2.4s ease-in-out var(--kb-delay,0s) infinite alternate}
+@keyframes kb-orbit{
+  from{transform:rotate(0deg) translate(3px,0) rotate(0deg)}
+  to{transform:rotate(360deg) translate(3px,0) rotate(-360deg)}
+}
+@keyframes kb-sway{ from{transform:rotate(-3deg)} to{transform:rotate(3deg)} }
+
+/* ---- anim-wobble: a jelly wobble from the feet that dies away */
+.anim-wobble .kb-body{transform-origin:50px 92px;
+  animation:kb-wobble 3.2s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-wobble{
+  0%,40%,76%,100%{transform:rotate(0) scale(1,1)}
+  46%{transform:rotate(-5deg) scale(1.03,.97)}
+  52%{transform:rotate(4deg) scale(.98,1.02)}
+  58%{transform:rotate(-2.5deg) scale(1.01,.99)}
+  64%{transform:rotate(1.5deg) scale(1,1)}
+  70%{transform:rotate(-.5deg) scale(1,1)}
+}
+
+/* ---- anim-jump: crouch, hop, land. The only thing that leaves the ground. */
+.anim-jump .kb-body{transform-origin:50px 92px;
+  animation:kb-jump 3s ease-in-out var(--kb-delay,0s) infinite}
+.anim-jump .kb-eyes{animation:kb-jump-eyes 3s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-jump{
+  0%,50%,88%,100%{transform:translateY(0) scale(1,1)}
+  56%{transform:translateY(0) scale(1.06,.9)}
+  66%{transform:translateY(-10px) scale(.96,1.05)}
+  72%{transform:translateY(-11px) scale(1,1)}
+  80%{transform:translateY(0) scale(1.05,.93)}
+}
+@keyframes kb-jump-eyes{
+  0%,50%,88%,100%{transform:translate(0,0)}
+  56%{transform:translate(0,2px)}
+  66%,72%{transform:translate(0,-3px)}
+  80%{transform:translate(0,1px)}
+}
+
+/* ---- anim-roll: rolls one turn to the right, rests, rolls back */
+.anim-roll .kb-body{animation:kb-roll 6s cubic-bezier(.45,0,.55,1) var(--kb-delay,0s) infinite}
+@keyframes kb-roll{
+  0%,15%,85%,100%{transform:translateX(0) rotate(0deg)}
+  40%,60%{transform:translateX(8px) rotate(360deg)}
+}
+
+/* ---- anim-shiver: rests, then about a second of cold, tense trembling.
+   Three layers so it reads even on a black silhouette where only the eyes show:
+   the body jitters side to side (up to 3.5 units), the eye group jitters with
+   it and adds a vertical judder, and the eyes squeeze narrow for the burst. */
+.anim-shiver .kb-body{animation:kb-shiver 4s linear var(--kb-delay,0s) infinite}
+.anim-shiver .kb-eyes{animation:kb-shiver-tremble 4s linear var(--kb-delay,0s) infinite}
+.anim-shiver .kb-eye{animation:kb-shiver-squeeze 4s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-shiver{
+  0%,58%,84%,100%{transform:translateX(0) scale(1,1)}
+  60%,64%{transform:translateX(3.5px) scale(.97,1.02)}
+  62%,66%{transform:translateX(-3.5px) scale(.97,1.02)}
+  68%,72%{transform:translateX(3px) scale(.97,1.02)}
+  70%,74%{transform:translateX(-3px) scale(.97,1.02)}
+  76%{transform:translateX(2px) scale(.98,1.01)}
+  78%{transform:translateX(-1.5px) scale(.99,1)}
+  80%{transform:translateX(1px) scale(1,1)}
+  82%{transform:translateX(-.5px) scale(1,1)}
+}
+@keyframes kb-shiver-tremble{  /* in step with the body so the eyes travel
+  further than the body does (about 5 units), with a vertical judder between */
+  0%,58%,84%,100%{transform:translate(0,0)}
+  60%,64%,68%,72%{transform:translate(1.5px,-.5px)}
+  62%,66%,70%,74%{transform:translate(-1.5px,.5px)}
+  61%,65%,69%,73%{transform:translate(0,1.2px)}
+  63%,67%,71%,75%{transform:translate(0,-1.2px)}
+  76%,80%{transform:translate(1px,0)}
+  78%,82%{transform:translate(-1px,0)}
+}
+@keyframes kb-shiver-squeeze{
+  0%,54%,88%,100%{transform:scale(1,1)}
+  58%,82%{transform:scale(.85,.55)}
+}
+
+/* ---- Reduced motion: nothing moves. States that carry meaning keep a still
+   pose so they can still be told apart; the rest fall back to the plain icon. */
+@media (prefers-reduced-motion: reduce){
+  .kb-icon .kb-body, .kb-icon .kb-eyes, .kb-icon .kb-eye, .kb-icon .kb-arc{animation:none !important}
+  .anim-shiver .kb-eye{transform:scale(.85,.55)}
+  .anim-squint .kb-eye{transform:scaleY(.42)}
+  .anim-thinking .kb-eyes{transform:translate(5px,-6px)}
+  .anim-researching .kb-eyes{transform:translate(0,-5px)}
+  .anim-waiting .kb-eye{transform:scale(1.08,1.08)}
+  .anim-done .kb-eye{transform:scaleY(0)}
+  .anim-done .kb-arc{opacity:1}
+  /* sad keeps its resting pose: it is set outside the animations */
+  .anim-tired .kb-eye{transform:scaleY(.45)}
+  .anim-tired .kb-eyes{transform:translate(0,2px)}
+  /* happy, asleep and typing already hold their pose outside any animation */
+}
+/* ======================================================== ANIMATION CSS END */
+</style>
+
+<main>
+  <h1>Agent animations</h1>
+  <p class="sub">Candidates for giving agent icons a little life. Each row is one class added to the icon's
+    <code>&lt;svg&gt;</code>, shown on all six silhouettes at profile size (84px) and list size (26px),
+    in black, blue and orange. Nothing here is in the app yet.</p>
+  <p class="note">Reduced motion: under <code>prefers-reduced-motion: reduce</code> every animation stops.
+    States that mean something (squint, thinking, researching, waiting, done, happy, sad, tired, asleep, typing, shiver)
+    hold a still pose instead; the reactions become the plain icon. "Simulate reduced motion" applies the same
+    rules on this page without changing the system setting.</p>
+
+  <div class="controls">
+    <button id="pause" aria-pressed="false">Pause all</button>
+    <button id="stagger" aria-pressed="false">Stagger timing</button>
+    <button id="neutral" aria-pressed="false">Neutral eyes</button>
+    <button id="rm" aria-pressed="false">Simulate reduced motion</button>
+    <label>Colour <select id="colour">
+      <option value="mixed">Mixed</option><option value="#000000">All black</option>
+      <option value="#3d9bf5">All blue</option><option value="#e8734a">All orange</option>
+    </select></label>
+    <label>Scrub <input id="scrub" type="range" min="0" max="10" step="0.1" value="0"> <span id="scrubval" class="mono">off</span></label>
+    <span id="status">loading</span>
+  </div>
+  <p class="note">Space also pauses. Scrub freezes every icon at one moment of its cycle (or add <code>?t=2.5</code> to the URL). Stagger gives every icon its own offset, the way a list of agents would
+    look in the app. Neutral eyes removes each agent's tilt/lift preset; by default every silhouette uses a
+    different preset to show the animations sit on top of it. The reactions loop here so they can be watched; in
+    the app they would play once.</p>
+
+  <div id="rows"></div>
+</main>
+
+<script>
+  const status = document.getElementById("status");
+  window.onerror = (m, s, l) => { status.textContent = "ERROR " + m + " @" + l; status.className = "bad"; };
+
+  // Copied from web/app.js so the preview draws exactly the app's shapes.
+  const SHAPES = [
+    "M50 6c24 0 44 20 44 44s-20 44-44 44S6 74 6 50 26 6 50 6z",
+    "M50 4c14 22 40 30 40 52a40 40 0 01-80 0c0-22 26-30 40-52z",
+    "M24 8h52a16 16 0 0116 16v52a16 16 0 01-16 16H24A16 16 0 018 76V24A16 16 0 0124 8z",
+    "M50 6l38 22v44L50 94 12 72V28z",
+    "M50 8c22 0 34 10 34 30 0 26-16 54-34 54S16 64 16 38C16 18 28 8 50 8z",
+    "M28 20c14-14 44-16 56 4 10 16 4 32-6 44-12 14-34 20-48 8C16 64 12 36 28 20z",
+  ];
+  const EYES = [[0, 0], [-12, -6], [12, -6], [0, -6], [0, 5], [-6, 4], [8, 2], [-16, 0]];
+  const COLS = ["#000000", "#3d9bf5", "#e8734a"];
+
+  // What icon() in app.js would return with animation support. The only
+  // additions are the classes, the kb-body and kb-eyes groups, and the arc.
+  function iconAnimated(shape, col, tilt, lift, size, anim, delay) {
+    const d = delay ? ` style="--kb-delay:${delay}s"` : "";
+    return `<svg class="kb-icon ${anim}"${d} width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true" style="flex:none">
+      <g class="kb-body">
+        <path d="${shape}" fill="${col}"/>
+        <g transform="rotate(${tilt} 50 50) translate(0 ${lift})">
+          <g class="kb-eyes">
+            <rect class="kb-eye kb-eye-l" x="34" y="40" width="9" height="20" rx="4.5" fill="#fff"/>
+            <rect class="kb-eye kb-eye-r" x="57" y="40" width="9" height="20" rx="4.5" fill="#fff"/>
+            <path class="kb-arc" d="M33 54Q38.5 42 44 54M56 54Q61.5 42 67 54" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+          </g></g></g></svg>`;
+  }
+
+  const ANIMS = [
+    ["Everyday", "anim-idle", "Looks slowly left and right, blinks now and then.", "idle"],
+    ["Everyday", "anim-blink", "Just blinks, with an occasional double blink. The quietest sign of life.", "queued · default presence"],
+    ["Working", "anim-working", "Eyes read line by line: slow sweep, quick return, next line.", "running"],
+    ["Working", "anim-typing", "Eyes down at the work, a small tick-tick rhythm.", "running · writing files"],
+    ["Working", "anim-squint", "Narrows the eyes and leans in, as if reading something small.", "running · reviewing a diff"],
+    ["Working", "anim-thinking", "Glances up to one side and stays there, drifting.", "running · planning, before first output"],
+    ["Working", "anim-researching", "Curious: looks up and around, head tilting with it.", "running · web search / reading sources"],
+    ["Working", "anim-waiting", "Looks straight at you, eyes a touch wider, slow pulse.", "waiting (on you)"],
+    ["Outcomes", "anim-done", "One contented nod with eyes closed ^ ^, then opens again.", "done"],
+    ["Outcomes", "anim-happy", "^ ^ eyes and a soft bob.", "just finished · approved"],
+    ["Outcomes", "anim-sad", "Eyes dropped and tipped hard into / \\; body slumped and narrower; a slow sigh.", "failed"],
+    ["Outcomes", "anim-tired", "Half-closed lids drooping shut, then catching itself.", "long-running step · slow"],
+    ["Outcomes", "anim-asleep", "Eyes shut to lines, breathing slowly.", "paused · cancelled"],
+    ["Reactions", "anim-nod", "Two small nods: got it.", "message sent to agent (once)"],
+    ["Reactions", "anim-double-take", "Looks away, glances back, away again, then snaps back wide-eyed.", "new message or result arrives (once)"],
+    ["Reactions", "anim-dizzy", "Eyes circle slowly while the body sways.", "retrying after an error"],
+    ["Reactions", "anim-wobble", "A jelly wobble from the feet that dies away.", "clicked / poked (once)"],
+    ["Reactions", "anim-jump", "Crouch, hop, land.", "job started (once)"],
+    ["Reactions", "anim-roll", "Rolls one turn to the right, rests, rolls back.", "easter egg · long idle"],
+    ["Reactions", "anim-shiver", "Rest, then a second of cold trembling: body jitters, eyes squeeze and tremble.", "rate-limited · near budget"],
+  ];
+
+  const opts = { stagger: false, neutral: false, colour: "mixed" };
+
+  function draw() {
+    let html = "", group = "";
+    for (const [g, cls, what, suits] of ANIMS) {
+      if (g !== group) { html += `<div class="group">${g}</div>`; group = g; }
+      const eyes = i => opts.neutral ? [0, 0] : EYES[i % EYES.length];
+      const delay = () => opts.stagger ? -(Math.random() * 9).toFixed(2) : 0;
+      let big = "", small = "";
+      SHAPES.forEach((s, i) => {
+        const col = opts.colour === "mixed" ? COLS[i % 3] : opts.colour;
+        big += `<div class="ring">${iconAnimated(s, col, ...eyes(i), 84, cls, delay())}</div>`;
+      });
+      // 26px: every shape in each of the three colours.
+      COLS.forEach(col => SHAPES.forEach((s, i) => {
+        small += iconAnimated(s, opts.colour === "mixed" ? col : opts.colour, ...eyes(i), 26, cls, delay());
+      }));
+      html += `<div class="row"><div class="label">
+          <div class="cls mono">.${cls}</div><div class="what">${what}</div>
+          <span class="suits">${suits}</span></div>
+        <div class="demo"><div class="big">${big}</div><div class="small">${small}</div></div></div>`;
+    }
+    document.getElementById("rows").innerHTML = html;
+    check();
+  }
+
+  // "Simulate reduced motion" copies every rule inside the reduced-motion media
+  // query, scoped under body.rm, so there is one source of truth for the poses.
+  function buildReducedMotionCopy() {
+    const out = [];
+    for (const sheet of document.styleSheets) for (const r of sheet.cssRules) {
+      if (r instanceof CSSMediaRule && /reduced-motion/.test(r.conditionText || r.media.mediaText)) {
+        for (const inner of r.cssRules) {
+          const sel = inner.selectorText.split(",").map(x => "body.rm " + x.trim()).join(",");
+          out.push(sel + "{" + inner.style.cssText + "}");
+        }
+      }
+    }
+    const st = document.createElement("style");
+    st.textContent = out.join("\n");
+    document.head.appendChild(st);
+    return out.length;
+  }
+
+  // Self-check: every class has CSS, and every animation an element is actually
+  // running names keyframes that exist. Result goes in the status line.
+  function check() {
+    const css = [], frames = new Set();
+    const walk = rules => { for (const r of rules) {
+      if (r instanceof CSSKeyframesRule) frames.add(r.name);
+      else if (r.selectorText) css.push(r.selectorText); // style rules also have cssRules (nesting)
+      else if (r.cssRules) walk(r.cssRules);
+    } };
+    for (const s of document.styleSheets) walk(s.cssRules);
+    const noCss = ANIMS.map(a => a[1]).filter(c => !css.some(sel => sel.includes("." + c + " ")));
+    const missing = new Set();
+    let running = 0;
+    document.querySelectorAll(".kb-icon *").forEach(el => {
+      const names = getComputedStyle(el).animationName;
+      if (names && names !== "none") for (const n of names.split(",").map(x => x.trim())) {
+        running++; if (!frames.has(n)) missing.add(n);
+      }
+    });
+    const icons = document.querySelectorAll(".kb-icon").length;
+    const problems = [];
+    if (noCss.length) problems.push("no CSS for " + noCss.join(" "));
+    if (missing.size) problems.push("missing keyframes " + [...missing].join(" "));
+    if (problems.length && !status.classList.contains("bad")) { status.textContent = "PROBLEM " + problems.join("; "); status.className = "bad"; }
+    else if (!status.classList.contains("bad")) status.textContent = `ok: ${ANIMS.length} animations, ${icons} icons, ${running} running animations, ${frames.size} keyframes`;
+  }
+
+  function toggle(id, fn) {
+    const b = document.getElementById(id);
+    b.addEventListener("click", () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); fn(on); });
+    return b;
+  }
+  const pauseBtn = toggle("pause", on => document.body.classList.toggle("paused", on));
+  toggle("stagger", on => { opts.stagger = on; draw(); });
+  toggle("neutral", on => { opts.neutral = on; draw(); });
+  // Scrub: pause everything and push every animation to the same moment, by
+  // setting --kb-delay to a negative time on the container. ?t=2.5 does the same.
+  const scrub = document.getElementById("scrub"), scrubval = document.getElementById("scrubval");
+  function scrubTo(t) {
+    const rows = document.getElementById("rows");
+    rows.style.setProperty("--kb-delay", -t + "s");
+    scrubval.textContent = t.toFixed(1) + "s";
+    if (pauseBtn.getAttribute("aria-pressed") !== "true") pauseBtn.click();
+  }
+  scrub.addEventListener("input", () => scrubTo(+scrub.value));
+  toggle("rm", on => document.body.classList.toggle("rm", on));
+  document.getElementById("colour").addEventListener("change", e => { opts.colour = e.target.value; draw(); });
+  document.addEventListener("keydown", e => {
+    if (e.code === "Space" && !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) { e.preventDefault(); pauseBtn.click(); }
+  });
+
+  buildReducedMotionCopy();
+  draw();
+  const qt = new URLSearchParams(location.search).get("t");
+  if (qt !== null) { scrub.value = qt; scrubTo(+qt); }
+</script>

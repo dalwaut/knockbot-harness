@@ -1,0 +1,180 @@
+<!doctype html><meta charset="utf-8">
+<!--
+  Screens, with made-up data, for looking at.
+
+  The browser checks prove behaviour; this proves how something reads - spacing,
+  weight, whether a page says what it is before you press anything. Open it, or
+  screenshot it:
+
+    cd web/tests && cp ../*.js ../style.css . && python3 -m http.server 8123 --bind 127.0.0.1 &
+    chromium --headless --virtual-time-budget=3000 --window-size=1200,900 \
+      --screenshot=caps.png "http://127.0.0.1:8123/screens-preview.html?screen=caps"
+
+  ?screen= landing | caps | flows | biz | agent | chat   (default caps)
+  landing also takes &shape=hall
+
+  chat is the one to open at phone width: --window-size=412,915
+-->
+<link rel="stylesheet" href="style.css">
+<div id="nav"></div><div id="railtitle"></div><div id="raillist"></div><div id="spend"></div>
+<div id="title"></div><div id="sub"></div><div id="headbtns"></div><div id="body"></div>
+<div id="head"><div id="headleft"></div><div id="headmid"></div></div><div id="composer"></div>
+<div id="app"></div><div id="side"></div><div id="sidetitle"></div><div id="sidebody"></div>
+<button id="closeside"></button><button id="refresh"></button><div id="toast"></div>
+<script>
+  window.fetch = () => new Promise(() => {});           // never answers, never overwrites
+  window.EventSource = function () { return { addEventListener() {} }; };
+</script>
+<script src="app.js"></script>
+<script src="desk.js"></script>
+<script src="wizard.js"></script>
+<script src="routines.js"></script>
+<script src="workflows.js"></script>
+<script src="caps.js"></script>
+
+<script>
+// The app's own skeleton, copied from index.html at the time this was written.
+const SKELETON = `<div id="app">
+  <nav id="nav">
+    <div class="logo">
+      <svg width="24" height="24" viewBox="0 0 100 100">
+        <rect x="12" y="16" width="76" height="68" rx="24" fill="#7c6cf5"/>
+        <rect x="34" y="40" width="10" height="22" rx="5" fill="#0b0b0c"/>
+        <rect x="56" y="40" width="10" height="22" rx="5" fill="#0b0b0c"/></svg>
+    </div>
+    <button class="navbtn on" data-v="landing" title="The Desk">▦</button>
+    <button class="navbtn"    data-v="work"  title="Work">▤</button>
+    <button class="navbtn"    data-v="agents" title="Agents">◍</button>
+    <button class="navbtn"    data-v="flows"  title="Workflows">⑂</button>
+    <button class="navbtn"    data-v="caps"   title="Skills and connections">⚿</button>
+    <button class="navbtn"    data-v="biz"    title="Businesses">⌂</button>
+    <div class="spacer"></div>
+    <button class="navbtn"    data-v="settings" title="Settings">⚙</button>
+  </nav>
+
+  <aside id="rail">
+    <div id="railhead"><h2 id="railtitle">Work</h2></div>
+    <div id="raillist"></div>
+    <div id="railfoot"><span id="spend">—</span><button class="btn quiet" id="refresh">↻</button></div>
+  </aside>
+
+  <main id="main">
+    <div id="head"><button class="btn quiet" id="railtoggle" aria-label="Agents and jobs">☰</button><div id="headleft"></div><div id="headmid" style="min-width:0"><h1 id="title">—</h1><p id="sub"></p></div>
+      <div id="headbtns" class="btns"></div></div>
+    <div id="body"></div>
+    <div id="composer"></div>
+  </main>
+
+  <aside id="side">
+    <div id="sidehead"><span class="label" id="sidetitle">Working copy</span>
+      <button class="btn quiet" id="closeside">✕</button></div>
+    <div id="sidebody"></div>
+  </aside>
+</div>
+<div id="toast"></div>`;
+const NOW = new Date().toISOString();
+const P = (...k) => k.map((kind, i) => ({ id: "step-" + (i + 1), kind }));
+const SAMPLE = {
+  local: true, spend: { week: 4.2 }, settings: {},
+  businesses: [{ name: "Boxwood", label: "Boxwood", routines: 2,
+    profile: { about: "A blog about real work with computers." },
+    agents: [{ id: "poster", name: "Poster", job: "writes and publishes posts", project: "Boxwood",
+      biz: "Boxwood", grants: ["draft-post", "bb-supabase"], jobs: [], routines: [{ id: "r1", enabled: true }], spent_week: 2.1,
+      chat: [
+        { id: "c1", who: "agent", when: NOW, text: "Morning. Three ideas look strongest this week - want the shortlist?" },
+        { id: "c2", who: "you",   when: NOW, text: "Yes please" },
+        { id: "c3", who: "agent", when: NOW, text: "1. The free tool's paid verbs\n2. The $0 invoice spreadsheet\n3. The wrong inbox voice study" },
+        { id: "c4", who: "you",   when: NOW, text: "Two." },
+        { id: "c5", who: "system", when: NOW, text: "Poster started job t0037" },
+        { id: "c6", who: "agent", when: NOW, kind: "ask", job: "t0037",
+          text: "Draft is ready. It runs long - 1,400 words. Cut it back, or publish as is?" }] }] }],
+  workflows: [{ id: "weekly-post", name: "Weekly post", project: "Boxwood", steps: 6, gates: 2,
+    plan: P("", "", "asks", "loop", "gate", "report") }],
+  capabilities: [
+    { id: "draft-post", kind: "skill", name: "Draft a post", enabled: true, approval: "none", projects: [],
+      summary: "Write a full post in the site's voice, with a title, slug, excerpt and body.", held_by: ["poster"] },
+    { id: "publish-post", kind: "skill", name: "Publish a post", enabled: true, approval: "required",
+      projects: ["Boxwood"], summary: "Put a post live on the site.", held_by: ["poster"] },
+    { id: "check-facts", kind: "skill", name: "Check the facts", enabled: false, approval: "none", projects: [],
+      summary: "Chase every claim back to something that says it, and flag what cannot be chased.", held_by: [] },
+    { id: "web-search", kind: "skill", name: "Look things up on the web", enabled: true, approval: "none",
+      projects: [], built_in: true, held_by: ["poster"],
+      summary: "Searches the web and reads the pages it finds. Comes with the Claude subscription." },
+    { id: "bb-supabase", kind: "connection", name: "Boxwood Supabase", enabled: true, approval: "required",
+      projects: ["Boxwood"], how: "command", where: "npx -y @supabase/mcp-server-supabase", needs_key: true,
+      has_key: true, summary: "Read and write the site's posts.", held_by: ["poster"] },
+    { id: "vault-notes", kind: "connection", name: "The vault", enabled: true, approval: "none", projects: [],
+      how: "folder", where: "~/Vault/Agents/Boxwood", needs_key: false, has_key: false,
+      summary: "The idea list and the published log.", held_by: [] }],
+};
+// The Desk needs something to be waiting on you, something to have finished
+// while you were away and something still running - none of which the sample
+// above has, because every other screen here is about one agent. Kept separate
+// rather than folded in, so adding to it cannot quietly change what the other
+// five screens show.
+const MINS = n => new Date(Date.now() - n * 60000).toISOString();
+const DESK_SAMPLE = {
+  local: true, spend: { week: 4.18 }, settings: {}, workflows: [], capabilities: [],
+  businesses: [
+    { name: "vela", label: "Visit Vela", agents: [
+      { id: "scout", name: "Scout", job: "finds and writes up events", project: "vela",
+        colour: "#e8734a", shape: 9, eyes: 4, grants: [], chat: [], routines: [], jobs: [
+        { id: "t0041", title: "Write up the events for the newsletter",
+          status: "waiting on you", updated: MINS(134), created: MINS(180), spent: 0.22,
+          asking: "Two events clash on the 14th — the Chili Cook-off and the Boat Parade both say 6pm. Which one leads the newsletter?",
+          options: ["Chili Cook-off", "Boat Parade", "Both, side by side"] },
+        { id: "t0038", title: "Writing up the Chili Cook-off listing",
+          status: "running", step: "step 2 of 5", updated: MINS(4), spent: 0.08, options: [] },
+        { id: "t0035", title: "Found 6 new events, 2 worth a listing",
+          status: "done", closed: MINS(590), spent: 0.31, options: [] }] }] },
+    { name: "dc", label: "D&C Home", agents: [
+      { id: "ledger", name: "Ledger", job: "chases invoices", project: "dc",
+        colour: "#3d9bf5", shape: 3, eyes: 2, grants: [], chat: [], routines: [], jobs: [
+        { id: "t0043", title: "Second reminder for invoice 2291",
+          status: "waiting on you", updated: MINS(51), created: MINS(60), spent: 0.04,
+          asking: "Invoice 2291 for Jordan Lee is 31 days late. Second reminder, or leave it?",
+          options: ["Send the reminder", "Leave it"] },
+        { id: "t0030", title: "Reconcile September takings",
+          status: "failed", closed: MINS(740), note: "could not reach QuickBooks after four tries",
+          spent: 0.12, options: [] }] },
+      { id: "concierge", name: "Concierge", job: "answers guests", project: "dc",
+        colour: "#35c48f", shape: 10, eyes: 3, grants: [], chat: [], routines: [], jobs: [
+        { id: "t0044", title: "Move the Thursday booking",
+          status: "waiting on you", updated: MINS(4), created: MINS(6), spent: 0.02,
+          asking: "A guest asked to move the Thursday booking to Saturday. The room is free.",
+          options: ["Move it", "Ask them to call"] }] }] },
+    { name: "Boxwood", label: "Boxwood", agents: [
+      { id: "poster", name: "Poster", job: "writes and publishes posts", project: "Boxwood",
+        colour: "#8b6fe8", shape: 2, eyes: 6, grants: [], chat: [], routines: [], jobs: [
+        { id: "t0042", title: "Publish the Tuesday post", status: "waiting on you",
+          gate_step: "publish", updated: MINS(12), created: MINS(70), spent: 0.18,
+          asking: "The Tuesday post is written and reads well. Publishing is the next step.",
+          options: [] },
+        { id: "t0036", title: "Published “What a fleet actually costs”",
+          status: "done", closed: MINS(820), spent: 0.44, options: [] }] },
+      { id: "sentry", name: "Sentry", job: "watches the sites", project: "Boxwood",
+        colour: "#d9a83c", shape: 13, eyes: 1, grants: [], chat: [], routines: [], jobs: [
+        { id: "t0039", title: "Weekly plugin sweep across 9 sites",
+          status: "running", step: "step 4 of 7", updated: MINS(20), spent: 0.31, options: [] },
+        { id: "t0034", title: "Cleared 41 spam comments and blocked 3 addresses",
+          status: "done", closed: MINS(870), spent: 0.06, options: [] }] }] },
+  ],
+};
+
+addEventListener("load", () => setTimeout(() => {
+  state = SAMPLE;
+  const q0 = new URLSearchParams(location.search);
+  const screen = q0.get("screen") || "caps";
+  // The app's own skeleton, exactly as index.html has it, so what is drawn here
+  // is laid out the way it is in the window.
+  document.body.innerHTML = SKELETON;
+  // chat is the work view with an agent picked - the screen a phone actually
+  // lands on, and the one the panes have to leave room for.
+  view = screen === "agent" ? "agents" : screen === "chat" ? "work" : screen;
+  if (view === "landing") { state = DESK_SAMPLE; deskShape = q0.get("shape") === "hall" ? "hall" : "board"; }
+  sel = "poster"; bizSel = screen === "biz" ? "Boxwood" : "";
+  const q = new URLSearchParams(location.search);
+  capSel = q.get("cap") || "draft-post"; flowSel = q.get("flow") || "weekly-post";
+  draw();   // the real one, so what you see is what the app draws
+}, 50));
+</script>

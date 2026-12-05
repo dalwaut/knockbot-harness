@@ -1,0 +1,53 @@
+# KnockBot on homeserver. The desktop unit with the three things that are
+# different about a shared box:
+#
+#   - state lives on /srv, which ProtectSystem=strict makes read-only
+#     unless it is named in ReadWritePaths - and the vault clone is two more
+#     paths, one of them the git directory an agent must never reach;
+#   - no mise, so PATH names node directly or `claude` is not found;
+#   - every setting comes from knockbot.env, which on this machine also carries
+#     the ports, the Bridge gate and the vault writer.
+#
+# Installed to ~/.config/systemd/user/knockbot.service on the server.
+[Unit]
+Description=KnockBot — business agent harness
+Documentation=https://github.com/dalwaut/knockbot-harness
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/knockbot/home
+Environment=KNOCKBOT_HOME=/srv/knockbot/home
+Environment=PATH=/home/ops/.nvm/versions/node/v20.19.5/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=%h/.config/knockbot/knockbot.env
+ExecStart=/srv/knockbot/home/bin/knockbot serve --port ${KNOCKBOT_PORT}
+
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=knockbot
+
+# Someone is told when it gives up, rather than it being noticed days later.
+# The server already has this unit for its other services.
+OnFailure=my-alert@%n.service
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+# /srv is read-only under ProtectSystem=strict, so every folder KnockBot
+# writes is named here - and only those. The vault work tree and its git
+# directory are separate entries because they are separate places: the git
+# directory sits outside the tree exactly so nothing an agent writes can reach
+# a hook or a config.
+ReadWritePaths=/srv/knockbot/home /srv/knockbot/vault /srv/knockbot/vault.git %h/.config/knockbot
+
+[Install]
+WantedBy=default.target

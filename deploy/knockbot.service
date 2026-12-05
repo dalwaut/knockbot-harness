@@ -1,0 +1,49 @@
+# KnockBot — the always-on half. Installed as a *user* unit, not system-wide:
+# it runs as you, with your Claude login and your credentials, which is the
+# whole point of a business-agent harness rather than a system daemon.
+#
+# Installed to ~/.config/systemd/user/knockbot.service by install.sh
+[Unit]
+Description=KnockBot — business agent harness
+Documentation=https://github.com/dalwaut/knockbot-harness
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/knockbot
+Environment=KNOCKBOT_HOME=%h/.local/share/knockbot
+# A service started at boot inherits the PATH that existed then, which is
+# before mise's shims are imported - so `claude` is found from a login shell
+# and not found here, with nothing having changed. State it.
+Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=%h/.config/knockbot/knockbot.env
+ExecStart=%h/.local/share/knockbot/bin/knockbot serve --port ${KNOCKBOT_PORT}
+
+# Restart on anything except a clean stop by us. A harness that quietly dies
+# is worse than one that crashes loudly.
+Restart=always
+RestartSec=5
+# Give up only if it fails 5 times in 5 minutes, so a bad config doesn't spin.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=knockbot
+
+# Modest hardening. Not a sandbox for the agents - they are meant to reach the
+# home directory - but it costs nothing to keep the rest of the system out.
+# The application directory stays read-only: all state lives under
+# KNOCKBOT_HOME, so a service that could write to its own code would only be
+# able to surprise you.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=%h/.local/share/knockbot %h/.config/knockbot
+
+[Install]
+WantedBy=default.target

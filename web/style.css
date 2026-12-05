@@ -1,0 +1,1443 @@
+/* KnockBot viewer. The spec this follows is docs/15-design.md - chrome is
+   monochrome, and colour means something wherever it appears. */
+:root{
+  --bg:#0b0b0c; --panel:#141416; --card:#1a1a1d; --card-hi:#212125;
+  --edge:#26262b; --ink:#f2f2f3; --ink-2:#9a9aa2; --ink-3:#6a6a72;
+  --accent:#7c6cf5; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171;
+  --thread:1000px;  /* how wide a conversation is allowed to get - see .thread */
+  /* Who said it, in colour. Both are translucent over the page rather than
+     solid fills, so they stay muted at any depth of the thread: the agent a
+     neutral grey lift, you the accent at a twelfth of its strength. */
+  --them-bg:rgba(154,154,162,.07); --them-edge:rgba(154,154,162,.17);
+  --mine-bg:rgba(124,108,245,.12); --mine-edge:rgba(124,108,245,.28);
+  --rail:232px; --nav:56px; --side:380px;
+  --fast:120ms ease;
+  --fade:500ms ease;
+  --pane:180ms cubic-bezier(.22,.61,.36,1);
+}
+*{box-sizing:border-box}
+/* The scrollbars are part of the window, not the operating system's guess at
+   one. Thin, dark, and only as loud as they need to be to say where you are. */
+*{scrollbar-width:thin;scrollbar-color:#33333b transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#2f2f37;border-radius:10px;
+  border:3px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:#3e3e48;background-clip:content-box}
+::-webkit-scrollbar-corner{background:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);overflow:hidden;
+  font:400 13.5px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.label{font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--ink-3)}
+
+/* 100vh on a phone is the LARGE viewport - it counts the space behind the
+   browser's own bar, so the bottom of the app (the composer, and the Send
+   button with it) sat below the glass. dvh is what is actually visible now,
+   and it tracks the bar sliding away. The vh line stays as the fallback for a
+   browser that has never heard of dvh. */
+#app{display:grid;height:100vh;height:100dvh;
+  grid-template-columns:var(--nav) var(--rail) 1fr 0;
+  transition:grid-template-columns var(--pane)}
+#app.side{grid-template-columns:var(--nav) var(--rail) 1fr var(--side)}
+#app.norail{grid-template-columns:var(--nav) 0 1fr 0}
+#app.norail.side{grid-template-columns:var(--nav) 0 1fr var(--side)}
+#app.norail #rail{overflow:hidden;border-right:0}
+
+/* ------------------------------------------------------------------ nav */
+#nav{background:var(--panel);border-right:1px solid var(--edge);
+  display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:4px}
+#nav .logo{margin-bottom:10px}
+.navbtn{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;
+  color:var(--ink-3);transition:background var(--fast),color var(--fast);font-size:16px}
+.navbtn:hover{background:var(--card-hi);color:var(--ink-2)}
+.navbtn.on{background:var(--card-hi);color:var(--ink)}
+#nav .spacer{flex:1}
+
+/* ----------------------------------------------------------------- rail */
+#rail{background:var(--panel);border-right:1px solid var(--edge);
+  display:flex;flex-direction:column;overflow:hidden}
+#railhead{padding:16px 16px 8px;display:flex;align-items:center;gap:8px}
+#railhead h2{margin:0;font-size:15px;font-weight:600}
+#raillist{flex:1;overflow-y:auto;padding-bottom:12px}
+.group{padding:14px 16px 6px}
+.row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;
+  padding:8px 12px;border-radius:8px;margin:1px 8px;width:calc(100% - 16px);
+  transition:background var(--fast)}
+.row:hover{background:var(--card)}
+.row.on{background:var(--card-hi)}
+.row .meta{min-width:0;flex:1}
+.row .nm{font-weight:600;font-size:13.5px}
+.row .sub{color:var(--ink-3);font-size:12px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{font-size:11px;font-weight:600;padding:1px 7px;border-radius:20px;
+  background:var(--warn);color:#0b0b0c}
+.badge.q{background:var(--edge);color:var(--ink-3);font-weight:400}
+
+/* ---- reordering. A row you are holding: lit, ringed in the one interactive
+   colour, and shaking just enough to say it is loose. The ring is an inset
+   shadow rather than a border so nothing on the row moves as it lights up, and
+   the lift is a lighter surface rather than a drop shadow - elevation in this
+   window is never a shadow. */
+#raillist.reordering{cursor:grabbing}
+#raillist.reordering .row{transition:transform var(--pane),background var(--fast)}
+#raillist.reordering .row.lifted{transition:background var(--fast);
+  position:relative;z-index:4;background:var(--card-hi);
+  box-shadow:inset 0 0 0 1px var(--accent);cursor:grabbing}
+/* rotate, not transform: the carried row's transform is its position under
+   your finger, and the shake must not fight it for the same property. */
+.row.lifted{animation:kb-row-shake 240ms ease-in-out infinite}
+.row.landing{transition:transform var(--pane)}
+@keyframes kb-row-shake{0%,100%{rotate:-.6deg}50%{rotate:.6deg}}
+@media (prefers-reduced-motion:reduce){
+  .row.lifted{animation:none}
+  #raillist.reordering .row,.row.landing{transition:none}
+}
+
+#railfoot{border-top:1px solid var(--edge);padding:12px 16px;
+  display:flex;justify-content:space-between;align-items:center;color:var(--ink-3);font-size:12px}
+
+/* ---------------------------------------------------------------- main */
+#main{display:flex;flex-direction:column;overflow:hidden;min-width:0}
+/* The rail is a permanent column on a desk and a drawer on a phone; this is
+   the drawer's handle, and it only exists below the breakpoint at the foot
+   of this file. */
+#railtoggle{display:none}
+#head{padding:18px 26px 14px;border-bottom:1px solid var(--edge);display:flex;gap:14px;align-items:flex-start}
+#head h1{margin:0;font-size:15px;font-weight:600}
+#head p{margin:3px 0 0;color:var(--ink-3);font-size:12px;
+  max-width:78ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#body{flex:1;overflow-y:auto;padding:18px 26px 32px}
+.stack{display:flex;flex-direction:column;gap:10px}
+
+.card{background:var(--card);border:1px solid var(--edge);border-radius:10px;
+  padding:14px 16px;transition:background var(--fast),border-color var(--fast)}
+/* Fading is the standard arrival and departure. Only genuinely new elements
+   get it: something that has merely changed its words changes them in place. */
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.in{animation:fade var(--fade) both}
+.out{animation:fade var(--fade) reverse both;pointer-events:none}
+.card:hover{background:var(--card-hi)}
+.card.on{border-color:var(--accent)}
+.card .top{display:flex;align-items:center;gap:9px;cursor:pointer}
+.card .t{font-weight:600;font-size:15px}
+.card .id{color:var(--ink-3);font-size:12px}
+.card .st{margin-left:auto;color:var(--ink-3);font-size:12px}
+.card .line{color:var(--ink-2);margin-top:6px}
+.card .ask{margin-top:9px;white-space:pre-wrap}
+
+.dot{width:7px;height:7px;border-radius:50%;flex:none}
+/* Seven states, and the colour is the state. Green means going: pulsing while
+   an agent is on it, steady once it landed. Amber is the only one that means
+   you. Grey is sitting still, red is stopped short. */
+.d-running{background:var(--ok);animation:breathe 1.6s ease-in-out infinite}
+.d-waiting-on-you{background:var(--warn);animation:breathe 2.4s ease-in-out infinite}
+.d-done{background:var(--ok)}
+.d-failed,.d-cancelled{background:var(--bad)}
+.d-waiting{background:var(--ink-3)}
+.d-closed{background:var(--ink-3);opacity:.6}
+.d-paused{background:transparent;box-shadow:inset 0 0 0 2px var(--ink-3)}
+@keyframes breathe{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ------------------------------------------------------- the jobs popup */
+#headbtns{position:relative;display:flex;gap:7px;align-items:center}
+.pop{position:absolute;top:calc(100% + 8px);right:0;z-index:20;width:340px;
+  background:var(--panel);border:1px solid var(--edge);border-radius:12px;
+  padding:10px 12px 12px;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+.pop .label{margin-bottom:2px}
+.popjob{display:flex;gap:9px;align-items:center;width:100%;text-align:left;
+  padding:8px 4px;border-top:1px solid #1e1e22;transition:background var(--fast)}
+.popjob:first-of-type{border-top:0}
+.popjob:hover{background:var(--card)}
+.popjob .histmain{min-width:0}
+.popempty{color:var(--ink-3);padding:10px 4px}
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;padding-top:8px;
+  border-top:1px solid #1e1e22;color:var(--ink-3);font-size:11px}
+.legend span{display:flex;align-items:center;gap:5px}
+
+/* -------------------------------------------------------------- buttons */
+.btns{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.btn{border:1px solid var(--edge);background:var(--card-hi);border-radius:6px;
+  padding:6px 12px;font-size:13px;transition:border-color var(--fast),background var(--fast)}
+.btn:hover{border-color:var(--ink-3)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#0b0b0c;font-weight:600}
+.btn.pri:hover{filter:brightness(1.1)}
+.btn.quiet{background:none;border-color:transparent;color:var(--ink-2)}
+.btn.quiet:hover{color:var(--ink)}
+.btn.danger{background:none;border-color:transparent;color:var(--bad)}
+.btn.danger:hover{border-color:var(--bad)}
+
+.btn.on{border-color:var(--accent);color:var(--ink);background:var(--card-hi)}
+
+/* ------------------------------------------------- capabilities, editing */
+.help{color:var(--ink-3);font-size:12px;margin:6px 0 0;max-width:70ch}
+.say{margin-top:8px;white-space:pre-wrap;color:var(--ink)}
+.dim{color:var(--ink-3)}
+.edit{display:block;width:100%;margin-top:10px;resize:vertical;
+  background:#0e0e10;color:var(--ink);border:1px solid var(--edge);border-radius:6px;
+  padding:10px 12px;font:inherit;line-height:1.5;
+  transition:border-color var(--fast)}
+.edit:focus{outline:none;border-color:var(--accent)}
+
+.profile{display:flex;flex-direction:column;align-items:center;gap:8px;
+  padding:10px 0 18px}
+.profile .ring{width:108px;height:108px;border-radius:50%;display:grid;place-items:center;
+  background:var(--card);border:1px solid var(--edge);
+  transition:border-color var(--fast),background var(--fast)}
+.profile .ring:hover{background:var(--card-hi)}
+.pname{font-size:17px;font-weight:600}
+.pjob{color:var(--ink-3);font-size:12px;text-align:center;max-width:60ch}
+
+.caps{display:flex;flex-direction:column;margin-top:10px}
+.caprow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+  padding:10px 0;border-top:1px solid #1e1e22}
+.caprow:first-child{border-top:0}
+.caprow.off .capmain{opacity:.55}
+.capmain{flex:1;min-width:220px}
+.capname{font-weight:600}
+.capname .id{margin-left:6px;font-weight:400}
+.capsub{color:var(--ink-3);font-size:12px;margin-top:2px}
+.caprow.held .capname{color:var(--ink)}
+.caprow:not(.held) .capname{color:var(--ink-2)}
+.capbtns{margin-left:auto}
+.capask{flex-basis:100%;display:flex;align-items:center;gap:10px;padding:2px 0 4px}
+.choice{display:flex;gap:6px}
+.choice .btn{padding:4px 10px;font-size:12px}
+.capempty{color:var(--ink-3);font-size:12px;padding:6px 0}
+.capempty code,.empty code{background:var(--card-hi);padding:2px 6px;border-radius:4px;
+  font-family:ui-monospace,monospace;font-size:12px;color:var(--ink)}
+
+.lookrow{display:flex;justify-content:center;padding:6px 0 10px}
+.ring.small{width:76px;height:76px}
+.lookpick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:auto}
+.swatches{display:flex;flex-wrap:wrap;gap:6px}
+.swatch{width:24px;height:24px;border-radius:50%;border:2px solid transparent;
+  transition:border-color var(--fast),transform var(--fast)}
+.swatch:hover{transform:scale(1.12)}
+.swatch.on{border-color:var(--ink)}
+.shapebtn{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;
+  border:1px solid var(--edge);background:var(--card);transition:border-color var(--fast)}
+.shapebtn:hover{border-color:var(--ink-3)}
+.shapebtn.on{border-color:var(--accent);background:var(--card-hi)}
+.setrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+  padding:12px 0;border-top:1px solid #1e1e22}
+.setrow:first-of-type{border-top:0}
+.setmain{flex:1;min-width:220px}
+.setname{font-weight:600}
+.amount{display:flex;gap:6px;align-items:center;margin-left:auto}
+.num{width:96px;background:#0e0e10;color:var(--ink);border:1px solid var(--edge);
+  border-radius:6px;padding:6px 10px;font:inherit;
+  transition:border-color var(--fast)}
+.num:focus{outline:none;border-color:var(--accent)}
+.setrow .choice{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.bar{height:6px;border-radius:3px;background:var(--card-hi);margin:12px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);
+  transition:width var(--pane)}
+
+.why{border:1px solid var(--bad);border-radius:8px;padding:10px 12px;margin-top:12px;
+  color:var(--ink);background:rgba(248,113,113,.08);animation:fade var(--fade) both}
+.field{display:block;margin-top:12px}
+.field .capsub{margin-bottom:2px}
+.form{border-top:1px solid #1e1e22;margin-top:12px;padding-top:4px}
+.pair{border:1px dashed var(--accent);border-radius:8px;padding:12px 14px;margin-top:12px;
+  color:var(--ink-2)}
+.pair b{display:block;color:var(--ink);margin-bottom:4px}
+.pair code{background:var(--card-hi);padding:3px 8px;border-radius:4px;
+  font-family:ui-monospace,monospace;color:var(--ink);font-size:13px}
+.pair .capsub{margin-top:8px}
+.pair .btns{margin-top:10px}
+
+/* Telegram setup: one card, one line per thing that can silently be wrong. */
+.tgsetup{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:12px;
+  background:var(--card-hi)}
+.tgsetup > .setname{margin-bottom:6px}
+.tgsetup .btns{margin-top:12px}
+.tgline{display:grid;grid-template-columns:20px 84px 1fr;gap:8px;align-items:baseline;
+  padding:5px 0;color:var(--ink-2);font-size:13px;line-height:1.45}
+.tgline i{font-style:normal;color:var(--warn,#e8734a);font-weight:700}
+.tgline.good i{color:var(--good,#8eee98)}
+.tgline b{color:var(--ink);font-weight:600}
+.tgline code{background:var(--card);padding:2px 6px;border-radius:4px;
+  font-family:ui-monospace,monospace;color:var(--ink)}
+@media (max-width:520px){
+  .tgline{grid-template-columns:20px 1fr}
+  .tgline b{grid-column:2}
+  .tgline span{grid-column:2}
+}
+
+.histrow{display:flex;gap:10px;align-items:center;width:100%;text-align:left;
+  padding:10px 0;border-top:1px solid #1e1e22;transition:background var(--fast)}
+.histrow:hover{background:var(--card-hi)}
+.histrow.on{background:var(--card-hi)}
+.histmain{flex:1;min-width:0;display:flex;flex-direction:column}
+.histtitle{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.histmeta{display:flex;flex-direction:column;align-items:flex-end;flex:none}
+.steps{display:flex;flex-direction:column;gap:8px;margin:10px 0 4px;color:var(--ink-2)}
+.steps b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;
+  background:var(--card-hi);color:var(--ink);font-size:11px;margin-right:8px}
+.steps code{background:var(--card-hi);padding:2px 6px;border-radius:4px;
+  font-family:ui-monospace,monospace;font-size:12px;color:var(--ink)}
+
+.agents{display:flex;flex-direction:column;margin-top:10px}
+.agrow{border-top:1px solid #1e1e22}
+.agrow:first-child{border-top:0}
+.aghead{display:flex;gap:10px;align-items:center;width:100%;text-align:left;
+  padding:10px 0;transition:background var(--fast)}
+.aghead:hover{background:var(--card-hi)}
+.fold{color:var(--ink-3);width:12px;flex:none}
+.agstate{display:flex;align-items:center;gap:6px;flex:none}
+.agbody{padding:2px 0 12px 22px}
+.agjob{display:flex;gap:9px;align-items:center;padding:8px 0;cursor:pointer;
+  border-top:1px solid #1e1e22}
+.agjob:hover{background:var(--card-hi)}
+
+#head h1 .who{display:flex;align-items:center;gap:8px}
+/* Three columns: nothing, the agent, the controls. The agent sits in the middle
+   of the bar the way a person's name does at the top of a conversation. */
+#head{display:grid;grid-template-columns:0 1fr auto;align-items:center}
+#head.chat{grid-template-columns:1fr auto 1fr}
+#headbtns{justify-self:end;margin:0}
+#headmid{text-align:left}
+#head.chat #headmid{text-align:center;justify-self:center}
+/* | Name — state        icon        Pause  Jobs  Routines |
+   Three equal-weight columns, so the icon sits in the true middle of the bar
+   however long the name or however many buttons. */
+#head.chat{padding-block:8px}
+#headleft{min-width:0}
+#head.chat #headleft{justify-self:start}
+/* The space between name and state is a gap, not a space character: inside a
+   flex row the whitespace between items is thrown away, which is how "Poster
+   idle" came out as "Posteridle". */
+#head.chat .whoname{display:flex;align-items:baseline;gap:.45em;font-size:15px;font-weight:600;
+  white-space:nowrap;overflow:hidden}
+#head.chat .whoname small{font-size:13px;font-weight:400;color:var(--ink-2);
+  overflow:hidden;text-overflow:ellipsis}
+/* The name is its own element so it can be cut with an ellipsis: text-overflow
+   does nothing to a bare text node inside a flex row, which cut "Prospector
+   $$$" to "Prospector $" and looked like a rendering fault. */
+#head.chat .nmtext{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#head.chat #headmid{justify-self:center}
+#head.chat h1 .who{display:flex}
+/* A black or dark agent on the dark bar reads as a hole where a face should be.
+   A hairline round the silhouette gives every agent an edge, whatever colour it
+   picked. Stroke width is in viewBox units so it thins with the icon on a phone. */
+#head.chat .who .kb-icon > .kb-body > path{stroke:#fff;stroke-width:3;stroke-linejoin:round}
+#head.chat p{display:none}
+
+/* ---------------------------------------------------------------- chat */
+/* The conversation is a column, not the whole window. Left-and-right is what
+   makes a chat readable, but on a 1920-wide window (the Spectre, 4K at scale 2)
+   a two-word reply flew to one edge and the answer to the other, with a metre of
+   empty between them. Capping the column and centring it keeps the stagger and
+   loses the canyon; below the cap nothing changes. */
+.thread{display:flex;flex-direction:column;gap:10px;padding-bottom:8px;
+  width:100%;max-width:var(--thread);margin-inline:auto}
+.msg{max-width:min(620px,78%);border:1px solid var(--them-edge);border-radius:12px;
+  padding:10px 13px;background:var(--them-bg)}
+.msg.mine{align-self:flex-end;background:var(--mine-bg);border-color:var(--mine-edge)}
+.msg.sys{align-self:center;max-width:100%;background:none;border-style:dashed;
+  color:var(--ink-2)}
+.msg.asks{border-color:var(--warn)}
+.msghead{display:flex;gap:8px;align-items:baseline;font-weight:600;font-size:12px;
+  margin-bottom:4px}
+.msghead .capsub{font-weight:400}
+.msgtext{white-space:pre-wrap}
+.pill{display:flex;align-items:center;gap:8px;width:100%;text-align:left;
+  margin-top:9px;padding:7px 10px;border:1px solid var(--edge);border-radius:8px;
+  background:var(--panel);transition:border-color var(--fast)}
+.pill:hover{border-color:var(--accent)}
+.pill .capsub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sideask{border:1px solid var(--warn);border-radius:8px;padding:10px 12px;
+  margin-top:12px;white-space:pre-wrap}
+/* An update notice: the corner, not the middle.
+   The first version was a modal with a backdrop, which took the page over after
+   an update nobody asked for - a worse interruption than the silent reload it
+   was meant to explain. This one blocks nothing and goes when you close it. */
+.notice{position:fixed;right:18px;bottom:18px;z-index:50;width:min(340px,calc(100vw - 36px));
+  background:var(--panel);border:1px solid var(--edge);border-radius:12px;
+  box-shadow:0 18px 44px rgba(0,0,0,.45);overflow:hidden;
+  opacity:0;transform:translateY(10px);transition:opacity var(--fast),transform var(--fast)}
+.notice.in{opacity:1;transform:none}
+.notice.out{opacity:0;transform:translateY(10px)}
+.noticehead{display:flex;align-items:center;gap:8px;padding:10px 12px;
+  border-bottom:1px solid var(--edge)}
+.noticetitle{font-weight:600;font-size:13px}
+.noticex{margin-left:auto;background:none;border:0;color:var(--ink-3);
+  font-size:13px;line-height:1;padding:2px 4px;cursor:pointer}
+.noticex:hover{color:var(--ink)}
+.noticebody{padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.noticeline{font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+/* A button that is a shape. Square, so a glyph sits in the middle of it rather
+   than in a slot shaped for words. */
+/* Something said that you have not read. A count, not a dot: "3" is the
+   difference between glancing and opening, and the row leans on it so the rail
+   reads at a glance rather than needing to be scanned. */
+.badge.new{background:var(--accent);color:#0b0b0c;font-weight:700}
+.row.unread .nm{font-weight:700;color:var(--ink)}
+.row.unread{box-shadow:inset 2px 0 0 var(--accent)}
+
+.btn.icon{padding:6px;width:30px;height:30px;display:inline-flex;
+  align-items:center;justify-content:center}
+.btn.icon svg{display:block}
+/* Paused is a state worth seeing across the room, so it is the one button here
+   that carries a colour of its own. */
+.btn.icon.paused{background:none;border-color:var(--warn,#d9a83c);color:var(--warn,#d9a83c)}
+.btn.icon.paused:hover{background:var(--card-hi)}
+
+.desklist{display:flex;flex-direction:column;gap:2px;margin:10px 0}
+.desklist .btn.choice{display:flex;align-items:baseline;gap:6px}
+/* The whole panel takes a drop, not a strip of it: aiming at a target is work,
+   and the folder is the target. */
+.deskdrop{border-radius:10px;transition:background var(--fast),box-shadow var(--fast)}
+.deskdrop.dropping{background:var(--card-hi);
+  box-shadow:inset 0 0 0 2px var(--accent)}
+.nfbody{font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.5;resize:vertical}
+
+.offerrepo{margin-top:6px;padding-top:6px;border-top:1px solid var(--edge)}
+.noticewhat{color:var(--ink);font-weight:600}
+.noticeplain{color:var(--ink-2);margin-top:2px}
+/* The diff is folded away: what changed answers the question, the lines that
+   changed it are for when the answer is not enough. */
+.difffold{margin-top:14px;border-top:1px solid var(--edge);padding-top:12px}
+.difffold>summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--ink);
+  list-style:none;display:flex;gap:8px;align-items:baseline}
+.difffold>summary::-webkit-details-marker{display:none}
+.difffold>summary::before{content:"▸";color:var(--ink-3)}
+.difffold[open]>summary::before{content:"▾"}
+.difffold>summary:hover{color:var(--accent)}
+.difffold .diffbody{margin-top:10px}
+.noticefoot{padding:0 12px 10px}
+.noticefoot .btn{padding:4px 10px;font-size:12px}
+/* A diff is read, not skimmed: let it be as wide as it is. */
+.diffbody{max-height:52vh;overflow:auto;white-space:pre;font-size:12px;line-height:1.5}
+.newslist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px}
+.newslist li{line-height:1.45}
+.choices{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+/* Answers inside a button row take a line each: .btns wraps, so without a
+   basis a five-word answer and a one-word one share a line and neither reads. */
+.btns>.choices,.btns>.btn.choice{flex:1 1 100%}
+/* The box for a question whose answer is words. Full width wherever it lands -
+   inside a .btns row on a card, or straight into a chat message - because a
+   two-line field sharing a flex row with two buttons is a field nobody types
+   in. Its own Send sits under it rather than beside the yes-or-no pair, so the
+   two answers do not read as one row of three. */
+.btns>.replybox{flex:1 1 100%}
+.replybox{width:100%;margin-top:10px}
+.replybox>.edit{margin-top:0}
+.replybox>.btns{margin-top:7px}
+.btn.choice{text-align:left;white-space:normal;line-height:1.45;padding:9px 12px;
+  border-color:var(--edge);background:var(--panel)}
+.btn.choice:hover{border-color:var(--accent);background:var(--card-hi)}
+.choice-past{padding:7px 12px;color:var(--ink-3);border-left:2px solid var(--edge)}
+/* The one that was taken. A settled question used to draw its options all the
+   same grey, so the record of a decision looked like four things nobody picked.
+   The highlight IS the record now - picking an option no longer says it back as a
+   message, so this has to carry the whole answer on its own. */
+.choice-past.chosen{color:var(--ink);border-left-color:var(--accent);border-left-width:3px;
+  font-weight:600;background:var(--card-hi)}
+/* And the ones that were not. Dimmed further under a settled question, so the
+   answer reads first and the rest read as context. */
+.choices.settled .choice-past:not(.chosen){opacity:.55}
+.draft{margin-top:10px;border:1px solid var(--edge);border-radius:10px;overflow:hidden;
+  background:var(--panel)}
+.drafthead{padding:8px 12px;border-bottom:1px solid var(--edge);font-weight:600;font-size:12px}
+.draftbody{max-height:320px;overflow:auto;padding:12px 14px;color:var(--ink-2);
+  font-size:13px;line-height:1.6}
+.draftbody.prose{color:var(--ink)}
+.draftbody h1{font-size:18px;margin:14px 0 6px}
+.draftbody h2{font-size:15px;margin:14px 0 6px}
+.draftbody h3{font-size:13.5px;margin:12px 0 4px}
+.draftbody p{margin:0 0 10px}
+.draftbody ul,.draftbody ol{margin:0 0 10px;padding-left:20px}
+.draftbody table{border-collapse:collapse;width:100%;margin:0 0 10px;font-size:12px}
+.draftbody th,.draftbody td{border:1px solid var(--edge);padding:5px 8px;text-align:left}
+.draftbody blockquote{margin:8px 0;padding:2px 12px;border-left:2px solid var(--accent);color:var(--ink-2)}
+.draftbody pre.code{white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:12px;
+  margin:0;background:none;border:0;padding:0;max-height:none;color:var(--ink-2)}
+.draft .btns{margin:0;padding:8px 12px;border-top:1px solid var(--edge)}
+.stages{display:flex;flex-wrap:wrap;gap:4px 14px;margin:2px 0 10px}
+.stage{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-3)}
+.stage.s-done{color:var(--ink-2)}
+.stage.s-doing{color:var(--ink);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-family:ui-monospace,monospace;font-size:12px;padding:4px 9px;
+  background:var(--panel);border:1px solid var(--edge);border-radius:6px;
+  transition:border-color var(--fast)}
+.chip:hover{border-color:var(--accent)}
+/* The box lives outside the scrolling area, not stuck to the bottom of it.
+   Sticky meant it hovered over the newest messages: you scrolled up to read
+   something and the thing you wanted was underneath the place you type. */
+#composer{flex:none}
+#composer:empty{display:none}
+/* The composer floats: a card the width of the conversation, sitting on the
+   page rather than a bar ruled across the window. It stays in the flow on
+   purpose - a message must never end up underneath it. */
+#composer{padding:6px 26px 18px}
+.composer{max-width:var(--thread);margin:0 auto;padding:8px 10px 10px;
+  background:var(--card);border:1px solid var(--edge);border-radius:20px;
+  box-shadow:0 14px 34px rgba(0,0,0,.45);transition:border-color var(--fast)}
+.composer:focus-within{border-color:#34343d}
+/* One pill, not a box inside a box: the field gives up its own frame. */
+.composer .sayfield textarea{background:transparent;border:0;margin:0;
+  padding:8px 10px 4px;border-radius:14px;resize:none;min-height:46px}
+.composer .sayfield textarea:focus{outline:none;border:0}
+.composer .btns{align-items:center;margin-top:2px;padding:0 4px 2px}
+.sayfield textarea{margin:0}
+
+/* --------------------------------------------------------------- modal */
+.modalwrap{position:fixed;inset:0;z-index:60;background:rgba(6,6,8,.72);
+  display:grid;place-items:center;padding:32px}
+.modal{width:min(920px,92vw);max-height:86vh;display:flex;flex-direction:column;
+  background:var(--panel);border:1px solid var(--edge);border-radius:14px;
+  box-shadow:0 30px 80px rgba(0,0,0,.55);overflow:hidden}
+.modalhead{display:flex;align-items:center;gap:10px;padding:12px 14px;
+  border-bottom:1px solid var(--edge)}
+.modalhead .mono{font-weight:600}
+.modalhead .btn{margin-left:auto}
+.modalbody{margin:0;overflow:auto;padding:18px 22px;background:#0e0e10;color:var(--ink-2)}
+.modalbody.prose{color:var(--ink);line-height:1.65;max-width:78ch}
+.modalbody.prose h1,.modalbody.prose h2,.modalbody.prose h3,
+.modalbody.prose h4{color:var(--ink);margin:22px 0 8px;line-height:1.3}
+.modalbody.prose h1{font-size:22px}
+.modalbody.prose h2{font-size:18px}
+.modalbody.prose h3{font-size:15px}
+.modalbody.prose p{margin:0 0 12px}
+.modalbody.prose li{margin:4px 0}
+.modalbody.prose blockquote{margin:12px 0;padding:4px 14px;border-left:2px solid var(--accent);
+  color:var(--ink-2)}
+.modalbody.prose hr{border:0;border-top:1px solid var(--edge);margin:20px 0}
+.modalbody.prose table{border-collapse:collapse;margin:0 0 14px;width:100%;font-size:13px}
+.modalbody.prose th,.modalbody.prose td{border:1px solid var(--edge);padding:7px 10px;text-align:left}
+.modalbody.prose th{background:var(--card);font-weight:600;color:var(--ink)}
+.modalbody.prose ul,.modalbody.prose ol{margin:0 0 12px;padding-left:22px}
+.modalbody.prose code{background:var(--card);padding:2px 6px;border-radius:4px;
+  font-family:ui-monospace,monospace;font-size:12.5px}
+.modalbody a{color:var(--accent)}
+.modalbody pre.code{margin:0;padding:0;background:none;border:0;overflow:visible;
+  white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:12.5px;
+  color:var(--ink-2);max-height:none}
+.modalbody.prose pre.code{background:var(--card);border:1px solid var(--edge);
+  border-radius:8px;padding:12px;margin:0 0 14px}
+.c-key{color:#a5b4fc}
+.c-str{color:#86efac}
+.c-num{color:#fbbf24}
+.c-lit{color:#f0abfc}
+.c-com{color:var(--ink-3);font-style:italic}
+
+.linkcard{display:block;margin-top:9px;padding:10px 12px;border:1px solid var(--edge);
+  border-radius:10px;background:var(--panel);text-decoration:none;color:inherit;
+  transition:border-color var(--fast),background var(--fast)}
+.linkcard:hover{border-color:var(--accent);background:var(--card-hi)}
+.linktitle{font-weight:600;margin-bottom:2px}
+.linkfoot{display:flex;justify-content:space-between;gap:10px;margin-top:8px;
+  color:var(--ink-3);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.msgtext a{color:var(--accent)}
+.offer{margin-top:10px;padding:10px 12px;border:1px dashed var(--accent);border-radius:10px}
+.qa{padding:8px 0;border-top:1px solid #1e1e22}
+.qa:first-of-type{border-top:0}
+
+.tip{position:fixed;z-index:90;max-width:320px;padding:9px 12px;border-radius:8px;
+  background:var(--card-hi);border:1px solid var(--edge);color:var(--ink-2);font-size:12.5px;
+  line-height:1.5;box-shadow:0 12px 30px rgba(0,0,0,.45);pointer-events:none}
+.tiptitle{color:var(--ink);font-weight:600;margin-bottom:3px}
+
+/* -------------------------------------------------------------- wizard */
+.edit.needed{border-color:var(--bad)}
+.edit.given{border-color:var(--ok)}
+.wizneed{margin:14px 0 4px;padding:12px 14px;border:1px solid var(--accent);border-radius:10px;
+  background:rgba(124,108,245,.07)}
+.modalwrap.picker{z-index:70}
+.modal.pick{width:min(640px,92vw);max-height:82vh}
+.pickbody{overflow-y:auto;padding:14px 18px 16px;display:flex;flex-direction:column;gap:10px}
+.pickwhere{display:flex;gap:8px;align-items:center}
+.pickwhere .edit{margin:0}
+.picklist{display:flex;flex-direction:column;border:1px solid var(--edge);border-radius:8px;
+  max-height:46vh;overflow-y:auto;background:#0e0e10}
+.pickrow{text-align:left;padding:7px 12px;font-family:ui-monospace,monospace;font-size:12.5px;
+  border-bottom:1px solid #1a1a1e;transition:background var(--fast)}
+.pickrow:hover:not(:disabled){background:var(--card-hi)}
+.pickrow.file{color:var(--ink-3);cursor:default}
+.cand{border:1px solid var(--edge);border-radius:10px;padding:10px 12px;background:var(--card)}
+.candpath{font-weight:600;word-break:break-all}
+.conf{margin-left:6px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em}
+.conf.c-high{color:var(--ok)} .conf.c-medium{color:var(--warn)} .conf.c-low{color:var(--ink-3)}
+.modal.wizard{width:min(760px,94vw);max-height:90vh}
+.wizsteps{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px 18px;border-bottom:1px solid var(--edge)}
+.wizstep{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-3)}
+.wizstep i{font-style:normal;display:inline-grid;place-items:center;width:20px;height:20px;
+  border-radius:50%;background:var(--card);border:1px solid var(--edge);font-size:11px}
+.wizstep.now{color:var(--ink);font-weight:600}
+.wizstep.now i{background:var(--accent);border-color:var(--accent);color:#0b0b0c}
+.wizstep.past{color:var(--ink-2)}
+.wizstep.past i{background:var(--card-hi);color:var(--ok)}
+.wizbody{overflow-y:auto;padding:6px 20px 18px;flex:1}
+.wizfoot{display:flex;gap:8px;align-items:center;padding:12px 18px;border-top:1px solid var(--edge)}
+.wizsection{margin-top:16px}
+/* Skills and connections are different things, and looked the same: two
+   labelled lists of boxes. A skill is know-how and reaches nothing; a
+   connection is access to something real and usually needs setting up. The
+   glyph, the colour and the rule down the side say which is which before
+   anybody reads a word. */
+.wizkind{display:flex;align-items:baseline;gap:9px;padding:8px 0 2px}
+.wizkind .g{font-size:15px;line-height:1;width:20px;text-align:center}
+.wizkind .n{font-weight:620;letter-spacing:.01em}
+.wizkind .w{color:var(--ink-3);font-size:12.5px}
+.wizsection.skills .wizkind .g,.wizsection.skills .wizkind .n{color:var(--accent)}
+.wizsection.conns .wizkind .g,.wizsection.conns .wizkind .n{color:#6ec6d8}
+.wizsection.skills .wizitem{border-left:3px solid var(--accent)}
+.wizsection.conns .wizitem{border-left:3px solid #6ec6d8}
+.wizsection.skills .wizitem,.wizsection.conns .wizitem{border-top-left-radius:6px;border-bottom-left-radius:6px}
+.wizitem{border:1px solid var(--edge);border-radius:10px;padding:4px 14px 10px;margin-top:10px;
+  background:var(--card)}
+.wiznote{margin-top:10px;padding:9px 12px;border-radius:8px;border:1px dashed var(--edge);
+  color:var(--ink-2);font-size:12.5px}
+.wizstale{margin:14px 0 4px;padding:12px 14px;border:1px solid var(--warn);border-radius:10px;
+  background:rgba(251,191,36,.06)}
+.wizstale .btns{margin-top:10px}
+.wizstep.stale i{border-color:var(--warn);color:var(--warn)}
+.wizask{margin:18px 0 6px;padding:14px 16px;border:1px solid var(--edge);border-radius:10px;
+  background:var(--card)}
+.wizask .btns{margin-top:12px}
+.btn.closex{font-size:15px;padding:4px 10px}
+.wizface{display:flex;align-items:center;gap:14px;margin-top:10px}
+.secretrow{display:flex;gap:8px;align-items:center;margin-top:10px}
+.secretrow .edit{margin:0}
+.testresult{margin-top:10px;padding:9px 12px;border-radius:8px;font-size:12.5px}
+.devbadge{display:inline-block;margin-left:6px;padding:0 5px;border-radius:4px;font-size:9.5px;font-weight:700;
+  letter-spacing:.08em;color:#0b0b0c;background:#d9a83c;vertical-align:middle}
+.devrow{border-top:1px dashed #3a3320;margin-top:8px}
+
+/* ------------------------------------------------------- business jobs */
+.bizjobs{margin-top:10px}
+.card .bizjobs:first-child{margin-top:0}
+.bizjoblist{display:flex;flex-direction:column;margin-top:8px;border-top:1px solid #1e1e22}
+.bizjob{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 4px;
+  border-bottom:1px solid #1e1e22;transition:background var(--fast)}
+.bizjob:hover{background:var(--card-hi)}
+
+/* ------------------------------------------------------- skills & connections */
+.capglyph{width:24px;flex:none;text-align:center;color:var(--ink-3)}
+.capglyph.connection{color:#6ec6d8}
+.row.on .capglyph{color:var(--accent)}
+.row.dim .nm{color:var(--ink-3)}
+.railnote{padding:4px 22px}
+.captoprow{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.heldrow{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #1e1e22}
+.heldrow:first-of-type{border-top:0}
+.heldname{font-weight:600}
+.heldrow .btn{margin-left:auto}
+
+/* -------------------------------------------------------------- workflows */
+.flowglyph{width:28px;flex:none;font-size:7px;letter-spacing:1px;color:var(--ink-3);overflow:hidden}
+.row.on .flowglyph{color:var(--accent)}
+
+/* A workflow's shape: one dot per step, coloured by what kind of stop it is,
+   wrapping to a new line after five so a long workflow stacks instead of
+   running off the edge. The colours match the step boxes on the page. */
+:root{--step-work:#c9c9d1;--step-asks:var(--accent);--step-gate:var(--warn);--step-loop:#6ec6d8;--step-report:var(--ok)}
+.stepdots{display:grid;grid-template-columns:repeat(5,7px);gap:3px;width:47px;flex:none;align-content:center;padding-top:2px}
+.sd{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--step-work)}
+.sd.k-work{background:transparent;box-shadow:inset 0 0 0 1.5px var(--step-work)}
+.sd.k-asks{background:var(--step-asks)}
+.sd.k-gate{background:var(--step-gate)}
+.sd.k-loop{background:var(--step-loop)}
+.sd.k-report{background:var(--step-report)}
+.row .stepdots{margin-right:4px}
+.steplegend{display:flex;flex-wrap:wrap;gap:4px 10px;padding:4px 10px 10px;font-size:11px;color:var(--ink-3)}
+.steplegend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.wnode.loop{border-color:rgba(110,198,216,.45)}
+.wnode.report{border-color:rgba(74,222,128,.35)}
+.wtag.loop{border-color:var(--step-loop);color:var(--step-loop)}
+.wtag.report{border-color:var(--step-report);color:var(--step-report)}
+.wflow{display:flex;flex-direction:column;margin-top:14px;padding-left:4px}
+.wnode{position:relative;border:1px solid var(--edge);border-radius:12px;background:var(--card);padding:12px 14px}
+.wnode + .wnode, .wnode + .wend{margin-top:26px}
+.wnode + .wnode::before, .wnode + .wend::before{content:"";position:absolute;left:25px;top:-27px;height:26px;width:2px;background:var(--edge)}
+.wend{position:relative;align-self:flex-start;padding:5px 14px;border-radius:20px;border:1px dashed var(--edge);
+  color:var(--ink-3);font-size:12px;margin-left:0}
+.wend::before{left:25px}
+.wnode.gate{border-color:var(--warn)}
+.wnode.asks{border-color:var(--accent)}
+.whead{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.wnum{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--card-hi);font-size:11px;flex:none}
+.wnode.gate .wnum{background:var(--warn);color:#0b0b0c}
+.wnode.asks .wnum{background:var(--accent);color:#0b0b0c}
+.wnode.loop .wnum{background:var(--step-loop);color:#0b0b0c}
+.wnode.report .wnum{background:var(--step-report);color:#0b0b0c}
+.wnode:not(.gate):not(.asks):not(.loop):not(.report) .wnum{background:transparent;box-shadow:inset 0 0 0 1.5px var(--step-work)}
+.wtitle{font-weight:600}
+.wtag{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;padding:2px 8px;border-radius:20px;
+  border:1px solid var(--edge);color:var(--ink-3)}
+.wtag.gate{border-color:var(--warn);color:var(--warn)}
+.wtag.asks{border-color:var(--accent);color:var(--accent)}
+.wdo{color:var(--ink-2);margin-top:6px;white-space:pre-wrap;font-size:13px;line-height:1.55}
+.wmeta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.wflow.editing .wnode textarea, .wflow.editing .wnode input.edit{margin-top:8px}
+.wrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.wrow .edit.sel{min-width:0}
+input.wname{font-weight:600;flex:1;margin:0 !important}
+
+/* ------------------------------------------------------------ routine cards */
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;margin-top:12px}
+.rcard{border:1px solid var(--edge);border-radius:14px;background:var(--card);padding:14px 16px 10px;
+  display:flex;flex-direction:column;gap:10px;transition:border-color var(--fast),background var(--fast)}
+.rcard:hover{border-color:#34343c;background:var(--card-hi)}
+.rcard.off{opacity:.72}
+.rtop{display:flex;align-items:flex-start;gap:12px}
+.rname{min-width:0;flex:1}
+.rtitle{font-weight:600;font-size:14.5px;line-height:1.3}
+.rwhen{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:5px}
+.rchip{font-size:12px;padding:2px 9px;border-radius:20px;background:var(--panel);border:1px solid var(--edge);
+  color:var(--ink)}
+.rnext{font-size:12px;color:var(--ink-3)}
+.rrows{display:flex;flex-direction:column;gap:5px}
+.rrow{display:grid;grid-template-columns:78px 1fr;gap:8px;font-size:13px}
+.rk{color:var(--ink-3);font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding-top:2px}
+.rv{color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+.rfootline{display:flex;align-items:center;gap:8px;border-top:1px solid #1e1e22;padding-top:8px;margin-top:2px}
+.rfootline .capsub{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.racts{display:flex;gap:2px;flex:none}
+.racts .btn{padding:4px 9px;font-size:12px}
+/* the on/off switch: green is on, grey is off */
+.switch{flex:none;width:36px;height:20px;border-radius:20px;background:#2a2a31;position:relative;
+  margin-top:1px;transition:background var(--fast)}
+.switch::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;
+  background:var(--ink-3);transition:transform var(--fast),background var(--fast)}
+.switch.on{background:rgba(74,222,128,.28)}
+.switch.on::after{transform:translateX(16px);background:var(--ok)}
+.popfoot{border-top:1px solid #1e1e22;margin-top:8px;padding-top:10px;display:flex;justify-content:flex-end}
+.modal.routine .rcard{border:0;background:none;padding:0}
+.modal.routine .rcard:hover{background:none}
+
+/* ------------------------------------------------------------ routine editor */
+.modal.pick.routine{width:min(720px,94vw)}
+.seg{display:inline-flex;gap:4px;padding:3px;border:1px solid var(--edge);border-radius:9px;
+  background:var(--card);align-self:flex-start}
+.seg .btn{padding:6px 14px;border-radius:7px}
+.describe{border:1px solid var(--edge);border-radius:12px;padding:16px;background:var(--card)}
+.describe textarea{margin-top:10px;font-size:14px}
+.skeleton{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.skeleton i{display:block;height:10px;border-radius:5px;background:var(--card-hi);
+  animation:breathe 1.4s ease-in-out infinite}
+.skeleton i:nth-child(2){width:80%} .skeleton i:nth-child(3){width:55%}
+.rsummary{border-radius:12px;padding:14px 16px;background:linear-gradient(180deg,rgba(124,108,245,.10),rgba(124,108,245,.03));
+  border:1px solid rgba(124,108,245,.35)}
+.rsentence{font-size:15px;line-height:1.5;margin-top:4px;color:var(--ink)}
+.rsec{border-top:1px solid var(--edge);padding-top:12px}
+.rsechead{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.custom{margin-top:10px;padding:12px;border:1px solid var(--edge);border-radius:10px;background:var(--card);
+  display:flex;flex-direction:column;gap:10px}
+.crow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.clabel{width:64px;color:var(--ink-3);font-size:12px}
+.edit.sel{width:auto;min-width:180px;margin:0;padding:7px 10px;cursor:pointer;appearance:auto}
+.crow .edit.sel{min-width:0}
+.daychips{display:flex;gap:4px;flex-wrap:wrap}
+.daychips .btn{min-width:46px}
+.times{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.timechip{display:inline-flex;align-items:center;gap:2px}
+.timechip .edit{margin:0;width:auto;padding:5px 8px}
+.edit.num{width:80px;margin:0}
+.linkish{color:var(--accent);font-size:12.5px;margin-top:10px;text-align:left}
+.linkish:hover{text-decoration:underline}
+.rfoot{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--edge);padding-top:12px;margin-top:4px}
+.testresult.idle{border:1px solid var(--edge);color:var(--ink)}
+.heard{margin-top:6px}
+.heard.good{color:var(--ok)} .heard.bad{color:var(--bad)}
+.testresult.good{border:1px solid var(--ok);color:var(--ink)}
+.testresult.bad{border:1px solid var(--bad);color:var(--ink)}
+
+/* the flow: one box per step, a line between, gates marked */
+.flow{display:flex;flex-direction:column;gap:0;margin-top:12px}
+.node{position:relative;border:1px solid var(--edge);border-radius:10px;padding:10px 12px;
+  background:var(--panel)}
+.node + .node{margin-top:22px}
+.node + .node::before{content:"";position:absolute;left:22px;top:-23px;height:22px;width:2px;
+  background:var(--edge)}
+.node.gate{border-color:var(--warn)}
+.nodehead{display:flex;align-items:center;gap:9px}
+.nodenum{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;
+  background:var(--card-hi);font-size:11px;flex:none}
+.node.gate .nodenum{background:var(--warn);color:#0b0b0c}
+.nodetitle{font-weight:600;flex:1}
+input.nodetitle{margin:0}
+.gatetag{font-size:11px;color:var(--warn);text-transform:uppercase;letter-spacing:.06em}
+.node textarea{margin-top:8px}
+.node .btns{margin-top:6px}
+
+/* ---------------------------------------------------------------- side */
+#side{background:var(--panel);border-left:1px solid var(--edge);
+  display:flex;flex-direction:column;overflow:hidden}
+#sidehead{display:flex;align-items:center;gap:8px;padding:16px 18px 10px}
+#sidehead .label{flex:1}
+#sidebody{flex:1;overflow-y:auto;padding:0 18px 24px}
+.kv{display:flex;justify-content:space-between;gap:14px;padding:6px 0;
+  border-bottom:1px solid #1e1e22;font-size:13px}
+.kv span:first-child{color:var(--ink-3)}
+.files{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.file{font-family:ui-monospace,monospace;font-size:12px;padding:6px 10px;
+  background:var(--card);border:1px solid var(--edge);border-radius:6px;text-align:left;
+  transition:border-color var(--fast)}
+.file:hover{border-color:var(--ink-3)}
+pre{background:#0e0e10;border:1px solid var(--edge);border-radius:8px;padding:12px;
+  overflow:auto;font-size:12px;margin:8px 0 0;max-height:38vh;
+  font-family:ui-monospace,monospace;color:var(--ink-2)}
+
+.empty{color:var(--ink-3);text-align:center;padding:48px 20px}
+.empty b{color:var(--ink-2);display:block;margin-bottom:4px;font-weight:600}
+.soon{border:1px dashed var(--edge);border-radius:10px;padding:18px 20px;color:var(--ink-2)}
+.soon b{color:var(--ink);display:block;margin-bottom:6px}
+.soon code{background:var(--card);padding:2px 6px;border-radius:4px;
+  font-family:ui-monospace,monospace;font-size:12px;color:var(--ink)}
+
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(8px);
+  background:var(--card-hi);border:1px solid var(--edge);color:var(--ink);
+  padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;
+  transition:opacity var(--fast),transform var(--fast)}
+#toast.on{opacity:1;transform:translateX(-50%)}
+
+/* A reaction plays once, from its beginning - not on the per-agent offset the
+   looping states use, which would start it half way through. */
+.anim-once, .anim-once *{animation-iteration-count:1 !important;animation-delay:0s !important}
+.kb-icon{cursor:default}
+.who svg, .ring svg, .row svg{cursor:pointer}
+
+/* Agent life. Designed and checked in web/tests/animations-preview.html -
+   change it there first, then copy the block across. */
+/* ====================================================== ANIMATION CSS START */
+/* The icon draws outside its 100x100 box when it jumps or rolls. */
+.kb-icon{overflow:visible}
+
+/* transform-box decides what a transform-origin is measured against.
+   view-box: the 100x100 drawing, so 50px 50px is the centre and 50px 92px the
+   feet, whichever silhouette it is. fill-box: the element's own bounds, so an
+   eye blinks about its own middle and not the middle of the icon. */
+.kb-body{transform-box:view-box;transform-origin:50px 50px}
+.kb-eyes{transform-box:fill-box;transform-origin:center}
+.kb-eye{transform-box:fill-box;transform-origin:center}
+.kb-arc{opacity:0}
+
+/* Every animation below takes var(--kb-delay) as its delay. In the app it would
+   be a negative offset derived from the agent's id, so twenty agents in a list
+   do not all blink in the same frame. */
+
+/* ---- shared keyframes */
+@keyframes kb-blink{          /* one blink, then a long gap */
+  0%,92%,96%,100%{transform:scaleY(1)}
+  94%{transform:scaleY(.1)}
+}
+
+/* ---- anim-idle: looks slowly left, then right, then back; blinks now and then */
+.anim-idle .kb-eyes{animation:kb-look-around 10s cubic-bezier(.45,0,.55,1) var(--kb-delay,0s) infinite}
+.anim-idle .kb-eye{animation:kb-blink 7s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-look-around{
+  0%,16%{transform:translate(0,0)}
+  26%,44%{transform:translate(-6px,0)}
+  56%,74%{transform:translate(6px,0)}
+  84%,100%{transform:translate(0,0)}
+}
+
+/* ---- anim-blink: nothing but a blink, with an occasional double blink */
+.anim-blink .kb-eye{animation:kb-blink-double 9s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-blink-double{
+  0%,44%,48%,88%,91%,94%,100%{transform:scaleY(1)}
+  46%,89.5%,92.5%{transform:scaleY(.1)}
+}
+
+/* ---- anim-working: reads line by line - slow sweep right, quick return, next line */
+.anim-working .kb-eyes{animation:kb-scan-lines 5.4s ease-in-out var(--kb-delay,0s) infinite}
+.anim-working .kb-eye{animation:kb-blink 11s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-scan-lines{
+  0%{transform:translate(-5px,-3px)}
+  28%{transform:translate(5px,-3px)}
+  33%{transform:translate(-5px,0)}
+  61%{transform:translate(5px,0)}
+  66%{transform:translate(-5px,3px)}
+  94%{transform:translate(5px,3px)}
+  100%{transform:translate(-5px,-3px)}
+}
+
+/* ---- anim-typing: eyes down at the work, a small tick-tick rhythm in the body */
+.anim-typing .kb-eyes{transform:translate(0,5px)}
+.anim-typing .kb-body{transform-origin:50px 92px;
+  animation:kb-tick 1.6s ease-in-out var(--kb-delay,0s) infinite}
+.anim-typing .kb-eye{animation:kb-blink 9s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-tick{
+  0%,30%,60%,100%{transform:translateY(0)}
+  15%,45%{transform:translateY(1.6px)}
+}
+
+/* ---- anim-squint: narrows the eyes, leans in a touch, reads something small */
+.anim-squint .kb-eye{animation:kb-squint 6s ease-in-out var(--kb-delay,0s) infinite}
+.anim-squint .kb-eyes{animation:kb-squint-scan 6s ease-in-out var(--kb-delay,0s) infinite}
+.anim-squint .kb-body{animation:kb-lean-in 6s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-squint{
+  0%,100%{transform:scaleY(1)}
+  12%,82%{transform:scaleY(.42)}
+}
+@keyframes kb-squint-scan{
+  0%,12%,82%,100%{transform:translate(0,0)}
+  30%{transform:translate(-2px,0)}
+  50%{transform:translate(2px,0)}
+  68%{transform:translate(-1px,0)}
+}
+@keyframes kb-lean-in{
+  0%,100%{transform:scale(1)}
+  12%,82%{transform:scale(1.04)}
+}
+
+/* ---- anim-thinking: glances up and to one side, and stays there, drifting.
+   Two animations on one element: a one-shot glance that holds its end state,
+   then a loop that starts where the glance ended. So entering the state eases
+   into the pose instead of snapping to it - the pattern any posed state
+   (asleep, sad, typing) could use in the app. */
+.anim-thinking .kb-eyes{animation:
+  kb-glance-up .8s cubic-bezier(.22,.61,.36,1) var(--kb-delay,0s) both,
+  kb-think-drift 7s ease-in-out calc(var(--kb-delay,0s) + .8s) infinite}
+.anim-thinking .kb-body{transform-origin:50px 80px;
+  animation:kb-think-tilt 7s ease-in-out var(--kb-delay,0s) infinite}
+.anim-thinking .kb-eye{animation:kb-blink 6s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-glance-up{ from{transform:translate(0,0)} to{transform:translate(5px,-6px)} }
+@keyframes kb-think-drift{
+  0%,100%{transform:translate(5px,-6px)}
+  35%{transform:translate(3px,-7px)}
+  65%{transform:translate(6px,-5px)}
+}
+@keyframes kb-think-tilt{
+  0%,100%{transform:rotate(2deg)}
+  50%{transform:rotate(4deg)}
+}
+
+/* ---- anim-researching: curious - looks up and around, head tilting with it */
+.anim-researching .kb-eyes{animation:kb-look-up-around 9s cubic-bezier(.45,0,.55,1) var(--kb-delay,0s) infinite}
+.anim-researching .kb-body{transform-origin:50px 80px;
+  animation:kb-curious-tilt 9s cubic-bezier(.45,0,.55,1) var(--kb-delay,0s) infinite}
+.anim-researching .kb-eye{animation:kb-blink 8s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-look-up-around{
+  0%,6%,94%,100%{transform:translate(0,0)}
+  16%,30%{transform:translate(-5px,-6px)}
+  44%,58%{transform:translate(5px,-7px)}
+  72%,84%{transform:translate(0,-4px)}
+}
+@keyframes kb-curious-tilt{
+  0%,6%,94%,100%{transform:rotate(0)}
+  16%,30%{transform:rotate(-4deg)}
+  44%,58%{transform:rotate(4deg)}
+  72%,84%{transform:rotate(0)}
+}
+
+/* ---- anim-waiting: looks straight at you, eyes a little wider, a slow pulse */
+.anim-waiting .kb-body{animation:kb-pulse 3s ease-in-out var(--kb-delay,0s) infinite alternate}
+.anim-waiting .kb-eye{animation:kb-attentive 6s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-pulse{ from{transform:scale(1)} to{transform:scale(1.045)} }
+@keyframes kb-attentive{  /* wide-open eyes that still blink */
+  0%,88%,94%,100%{transform:scale(1.08,1.08)}
+  91%{transform:scale(1.08,.1)}
+}
+
+/* ---- anim-done: one contented nod with eyes closed ^ ^, then open again */
+.anim-done .kb-body{transform-origin:50px 92px;
+  animation:kb-done-nod 6s ease-in-out var(--kb-delay,0s) infinite}
+.anim-done .kb-eye{animation:kb-done-eyes 6s ease-in-out var(--kb-delay,0s) infinite}
+.anim-done .kb-arc{animation:kb-done-arc 6s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-done-nod{
+  0%,12%,30%,100%{transform:translateY(0)}
+  20%{transform:translateY(3px)}
+}
+@keyframes kb-done-eyes{
+  0%,6%,66%,100%{transform:scaleY(1)}
+  10%,62%{transform:scaleY(0)}
+}
+@keyframes kb-done-arc{
+  0%,7%,64%,100%{opacity:0}
+  10%,62%{opacity:1}
+}
+
+/* ---- anim-happy: ^ ^ eyes and a soft bob. The rects fold away, the arc shows. */
+.anim-happy .kb-eye{transform:scaleY(0)}
+.anim-happy .kb-arc{opacity:1}
+.anim-happy .kb-body{animation:kb-bob 1.4s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-bob{
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(-3px)}
+}
+
+/* ---- anim-sad: eyes dropped low and tipped hard into / \ (inner ends up);
+   body slumped lower and a little narrower; a slow sigh every 7s.
+   The resting pose is set outside the animations too, so reduced motion keeps
+   it. At 26px only a big tilt (36deg) survives, and only on eyes that stay
+   long and thin - shortening them turns a tilted capsule into a dot. Straight
+   slashes also keep it apart from the curved ^ ^ of happy. */
+.anim-sad .kb-body{transform-origin:50px 92px;transform:translateY(2px) scale(.95,.92);
+  animation:kb-sigh 7s ease-in-out var(--kb-delay,0s) infinite}
+.anim-sad .kb-eyes{transform:translate(0,6px);
+  animation:kb-sad-eyes 7s ease-in-out var(--kb-delay,0s) infinite}
+.anim-sad .kb-eye-l{transform:rotate(36deg) scale(.8,.9);
+  animation:kb-sad-eye-l 7s ease-in-out var(--kb-delay,0s) infinite}
+.anim-sad .kb-eye-r{transform:rotate(-36deg) scale(.8,.9);
+  animation:kb-sad-eye-r 7s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-sigh{            /* rest, breathe in, let it all out, settle */
+  0%,78%,100%{transform:translateY(2px) scale(.95,.92)}
+  30%{transform:translateY(0) scale(.96,.96)}
+  55%{transform:translateY(4px) scale(.93,.88)}
+}
+@keyframes kb-sad-eyes{
+  0%,78%,100%{transform:translate(0,6px)}
+  30%{transform:translate(0,4px)}
+  55%{transform:translate(0,9px)}
+}
+@keyframes kb-sad-eye-l{
+  0%,78%,100%{transform:rotate(36deg) scale(.8,.9)}
+  30%{transform:rotate(32deg) scale(.8,.95)}
+  55%{transform:rotate(40deg) scale(.8,.8)}
+}
+@keyframes kb-sad-eye-r{
+  0%,78%,100%{transform:rotate(-36deg) scale(.8,.9)}
+  30%{transform:rotate(-32deg) scale(.8,.95)}
+  55%{transform:rotate(-40deg) scale(.8,.8)}
+}
+
+/* ---- anim-tired: half-closed lids drooping shut, then catching itself.
+   Lids close from the top, so the eye scales about its lower edge. */
+.anim-tired .kb-eye{transform-origin:50% 100%;
+  animation:kb-lids 8s ease-in-out var(--kb-delay,0s) infinite}
+.anim-tired .kb-eyes{animation:kb-droop 8s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-lids{
+  0%,100%{transform:scaleY(.5)}
+  45%{transform:scaleY(.32)}
+  62%{transform:scaleY(.12)}
+  66%{transform:scaleY(.6)}
+  74%{transform:scaleY(.46)}
+}
+@keyframes kb-droop{
+  0%,100%{transform:translate(0,1px)}
+  62%{transform:translate(0,4px)}
+  66%{transform:translate(0,0)}
+}
+
+/* ---- anim-asleep: eyes shut to lines, breathing slowly */
+.anim-asleep .kb-eye{transform:scaleY(.2)}
+.anim-asleep .kb-eyes{transform:translate(0,3px)}
+.anim-asleep .kb-body{transform-origin:50px 92px;
+  animation:kb-breathe 4.5s ease-in-out var(--kb-delay,0s) infinite alternate}
+@keyframes kb-breathe{ from{transform:scale(1,1)} to{transform:scale(1.02,1.035)} }
+
+/* ---- anim-nod: two small nods - "got it" */
+.anim-nod .kb-body{transform-origin:50px 92px;
+  animation:kb-nod 3.6s ease-in-out var(--kb-delay,0s) infinite}
+.anim-nod .kb-eyes{animation:kb-nod-eyes 3.6s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-nod{
+  0%,16%,32%,100%{transform:translateY(0)}
+  8%,24%{transform:translateY(2.5px)}
+}
+@keyframes kb-nod-eyes{
+  0%,16%,32%,100%{transform:translate(0,0)}
+  8%,24%{transform:translate(0,2px)}
+}
+
+/* ---- anim-double-take: looks away, glances back, looks away - then snaps back wide-eyed */
+.anim-double-take .kb-eyes{animation:kb-dt-eyes 5s cubic-bezier(.45,0,.55,1) var(--kb-delay,0s) infinite}
+.anim-double-take .kb-eye{animation:kb-dt-widen 5s ease-out var(--kb-delay,0s) infinite}
+.anim-double-take .kb-body{animation:kb-dt-jolt 5s ease-out var(--kb-delay,0s) infinite}
+@keyframes kb-dt-eyes{
+  0%,8%,90%,100%{transform:translate(0,0)}
+  16%,30%{transform:translate(-7px,0)}
+  34%,38%{transform:translate(0,0)}
+  42%,48%{transform:translate(-7px,0)}
+  52%{transform:translate(0,0)}
+}
+@keyframes kb-dt-widen{
+  0%,50%,80%,100%{transform:scale(1,1)}
+  53%,70%{transform:scale(1.15,1.25)}
+}
+@keyframes kb-dt-jolt{
+  0%,50%,62%,100%{transform:translateY(0)}
+  53%{transform:translateY(-2px)}
+}
+
+/* ---- anim-dizzy: eyes circle slowly, body sways.
+   rotate(a) translate(3px) rotate(-a) is a pure translation round a circle -
+   the two rotations cancel, so the eyes orbit without turning over. */
+.anim-dizzy .kb-eyes{animation:kb-orbit 2.4s linear var(--kb-delay,0s) infinite}
+.anim-dizzy .kb-body{transform-origin:50px 92px;
+  animation:kb-sway 2.4s ease-in-out var(--kb-delay,0s) infinite alternate}
+@keyframes kb-orbit{
+  from{transform:rotate(0deg) translate(3px,0) rotate(0deg)}
+  to{transform:rotate(360deg) translate(3px,0) rotate(-360deg)}
+}
+@keyframes kb-sway{ from{transform:rotate(-3deg)} to{transform:rotate(3deg)} }
+
+/* ---- anim-wobble: a jelly wobble from the feet that dies away */
+.anim-wobble .kb-body{transform-origin:50px 92px;
+  animation:kb-wobble 3.2s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-wobble{
+  0%,40%,76%,100%{transform:rotate(0) scale(1,1)}
+  46%{transform:rotate(-5deg) scale(1.03,.97)}
+  52%{transform:rotate(4deg) scale(.98,1.02)}
+  58%{transform:rotate(-2.5deg) scale(1.01,.99)}
+  64%{transform:rotate(1.5deg) scale(1,1)}
+  70%{transform:rotate(-.5deg) scale(1,1)}
+}
+
+/* ---- anim-jump: crouch, hop, land. The only thing that leaves the ground. */
+.anim-jump .kb-body{transform-origin:50px 92px;
+  animation:kb-jump 3s ease-in-out var(--kb-delay,0s) infinite}
+.anim-jump .kb-eyes{animation:kb-jump-eyes 3s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-jump{
+  0%,50%,88%,100%{transform:translateY(0) scale(1,1)}
+  56%{transform:translateY(0) scale(1.06,.9)}
+  66%{transform:translateY(-10px) scale(.96,1.05)}
+  72%{transform:translateY(-11px) scale(1,1)}
+  80%{transform:translateY(0) scale(1.05,.93)}
+}
+@keyframes kb-jump-eyes{
+  0%,50%,88%,100%{transform:translate(0,0)}
+  56%{transform:translate(0,2px)}
+  66%,72%{transform:translate(0,-3px)}
+  80%{transform:translate(0,1px)}
+}
+
+/* ---- anim-roll: rolls one turn to the right, rests, rolls back */
+.anim-roll .kb-body{animation:kb-roll 6s cubic-bezier(.45,0,.55,1) var(--kb-delay,0s) infinite}
+@keyframes kb-roll{
+  0%,15%,85%,100%{transform:translateX(0) rotate(0deg)}
+  40%,60%{transform:translateX(8px) rotate(360deg)}
+}
+
+/* ---- anim-shiver: rests, then about a second of cold, tense trembling.
+   Three layers so it reads even on a black silhouette where only the eyes show:
+   the body jitters side to side (up to 3.5 units), the eye group jitters with
+   it and adds a vertical judder, and the eyes squeeze narrow for the burst. */
+.anim-shiver .kb-body{animation:kb-shiver 4s linear var(--kb-delay,0s) infinite}
+.anim-shiver .kb-eyes{animation:kb-shiver-tremble 4s linear var(--kb-delay,0s) infinite}
+.anim-shiver .kb-eye{animation:kb-shiver-squeeze 4s ease-in-out var(--kb-delay,0s) infinite}
+@keyframes kb-shiver{
+  0%,58%,84%,100%{transform:translateX(0) scale(1,1)}
+  60%,64%{transform:translateX(3.5px) scale(.97,1.02)}
+  62%,66%{transform:translateX(-3.5px) scale(.97,1.02)}
+  68%,72%{transform:translateX(3px) scale(.97,1.02)}
+  70%,74%{transform:translateX(-3px) scale(.97,1.02)}
+  76%{transform:translateX(2px) scale(.98,1.01)}
+  78%{transform:translateX(-1.5px) scale(.99,1)}
+  80%{transform:translateX(1px) scale(1,1)}
+  82%{transform:translateX(-.5px) scale(1,1)}
+}
+@keyframes kb-shiver-tremble{  /* in step with the body so the eyes travel
+  further than the body does (about 5 units), with a vertical judder between */
+  0%,58%,84%,100%{transform:translate(0,0)}
+  60%,64%,68%,72%{transform:translate(1.5px,-.5px)}
+  62%,66%,70%,74%{transform:translate(-1.5px,.5px)}
+  61%,65%,69%,73%{transform:translate(0,1.2px)}
+  63%,67%,71%,75%{transform:translate(0,-1.2px)}
+  76%,80%{transform:translate(1px,0)}
+  78%,82%{transform:translate(-1px,0)}
+}
+@keyframes kb-shiver-squeeze{
+  0%,54%,88%,100%{transform:scale(1,1)}
+  58%,82%{transform:scale(.85,.55)}
+}
+
+/* ---- Reduced motion: nothing moves. States that carry meaning keep a still
+   pose so they can still be told apart; the rest fall back to the plain icon. */
+@media (prefers-reduced-motion: reduce){
+  .kb-icon .kb-body, .kb-icon .kb-eyes, .kb-icon .kb-eye, .kb-icon .kb-arc{animation:none !important}
+  .anim-shiver .kb-eye{transform:scale(.85,.55)}
+  .anim-squint .kb-eye{transform:scaleY(.42)}
+  .anim-thinking .kb-eyes{transform:translate(5px,-6px)}
+  .anim-researching .kb-eyes{transform:translate(0,-5px)}
+  .anim-waiting .kb-eye{transform:scale(1.08,1.08)}
+  .anim-done .kb-eye{transform:scaleY(0)}
+  .anim-done .kb-arc{opacity:1}
+  /* sad keeps its resting pose: it is set outside the animations */
+  .anim-tired .kb-eye{transform:scaleY(.45)}
+  .anim-tired .kb-eyes{transform:translate(0,2px)}
+  /* happy, asleep and typing already hold their pose outside any animation */
+}
+/* ======================================================== ANIMATION CSS END */
+
+/* The typing line: an agent is answering. Never a message - no card, no
+   timestamp, nothing saved - just enough to answer "did that send?". */
+.msg.typing{opacity:.85}
+.msg.typing .msghead{opacity:.7}
+.busy{display:flex;align-items:center;gap:8px;color:var(--ink-2);font-size:13px;padding:2px 0 4px}
+.busy .busyicon{display:inline-flex;width:22px;height:22px;flex:none}
+.busy .busyword{font-style:italic}
+.busy .dots{display:inline-flex;gap:3px;align-items:center}
+.busy .dots i{width:4px;height:4px;border-radius:50%;background:var(--ink-3);
+  animation:busydot 1.1s ease-in-out infinite}
+.busy .dots i:nth-child(2){animation-delay:.15s}
+.busy .dots i:nth-child(3){animation-delay:.3s}
+@keyframes busydot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-2px)}}
+@media (prefers-reduced-motion:reduce){
+  .busy .dots i{animation:none;opacity:.6}
+}
+
+/* A folder's files, and the card lighting up while something is dragged over. */
+.filelist{display:flex;flex-direction:column;gap:2px;margin:8px 0}
+.filerow{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px}
+.filerow:hover{background:var(--hover, rgba(255,255,255,.03))}
+.filerow .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46%}
+.card.dropping{outline:2px dashed var(--accent);outline-offset:-4px}
+.chip.on{border-color:var(--accent);color:var(--ink)}
+.chip svg{vertical-align:-3px}
+
+/* Browsing a folder: where you are, and folders you can step into. */
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:8px 0 2px;font-size:13px}
+.crumb{background:none;border:0;color:var(--ink-2);padding:2px 5px;border-radius:6px;cursor:pointer;font:inherit}
+.crumb:hover{background:var(--hover, rgba(255,255,255,.05));color:var(--ink)}
+.crumb.here{color:var(--ink);font-weight:600;cursor:default}
+.crumbs .sep{color:var(--ink-3)}
+.filerow .fglyph{width:12px;color:var(--ink-3);flex:none;text-align:center}
+.filerow.isdir .fname{cursor:pointer;font-weight:560}
+.filerow.isdir .fname:hover{text-decoration:underline}
+.watchpick{margin:6px 0 10px 22px;padding:10px 12px;border:1px solid var(--accent);border-radius:10px;
+  background:rgba(124,108,245,.06)}
+
+/* Businesses: a face, what it is, the numbers that matter, who works there. */
+.bizcard .bizhead{display:flex;gap:12px;align-items:center;cursor:pointer}
+.bizface{flex:none;display:inline-flex}
+.bizmain{display:flex;flex-direction:column;gap:2px;min-width:0}
+.biztitle{display:flex;align-items:center;gap:8px}
+.biztitle .t{font-size:16px;font-weight:620}
+.bizstats{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 4px;font-size:12.5px;color:var(--ink-2)}
+.bizstats b{color:var(--ink);font-weight:620}
+.bizstats .warnstat b,.bizstats .warnstat{color:var(--warn, #e5a14a)}
+.bizfaces{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.bizface-agent{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 4px;border-radius:999px;
+  border:1px solid var(--edge);background:transparent;color:var(--ink);cursor:pointer;font:inherit;font-size:12.5px;position:relative}
+.bizface-agent:hover{border-color:var(--accent)}
+.bizface-agent .badge{font-style:normal;font-size:10.5px;min-width:16px;height:16px;border-radius:8px;padding:0 4px;
+  background:var(--warn, #e5a14a);color:#111;display:inline-flex;align-items:center;justify-content:center}
+.bizlogo{border-radius:22%;object-fit:cover;display:block;background:var(--card)}
+.ring.bizring{border-radius:26%}
+.bizquick{justify-content:center;margin:4px 0 2px}
+.aboutrow{display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:4px 14px;padding:7px 0;border-top:1px solid var(--edge)}
+.aboutrow:first-of-type{border-top:0}
+.aboutval{color:var(--ink);white-space:normal;overflow-wrap:anywhere}
+@media (max-width:560px){.aboutrow{grid-template-columns:1fr}}
+.worksforhead{display:flex;gap:10px;align-items:center;margin-bottom:6px}
+
+.sharedhelp p{margin:6px 0;line-height:1.45}
+.sharedhelp p:first-child{margin-top:4px}
+
+/* Skills and connections: say what the thing IS before how to administer it. */
+.capkinds{display:flex;flex-direction:column;gap:4px;padding:2px 12px 10px;font-size:11.5px;color:var(--ink-3);
+  line-height:1.5}
+.capkinds b{color:var(--ink-2);font-weight:600}
+.capkinds .capglyph{width:auto;font-style:normal}
+.capflag{font-style:normal;font-size:10px;text-transform:uppercase;letter-spacing:.06em;padding:1px 6px;
+  border-radius:20px;border:1px solid var(--edge);color:var(--ink-3);white-space:nowrap}
+.capflag.skill{border-color:rgba(124,108,245,.5);color:var(--accent)}
+.capflag.connection{border-color:rgba(110,198,216,.5);color:#6ec6d8}
+.capflag.built{border-color:rgba(74,222,128,.45);color:var(--ok)}
+.capflag.warn{border-color:var(--warn);color:var(--warn)}
+.capflag.off{border-color:var(--ink-3);color:var(--ink-3)}
+.capidentity{padding-bottom:14px}
+.caphead{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.capmark{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:11px;flex:none;
+  font-size:16px;background:var(--card-hi);color:var(--ink-3)}
+.capmark.skill{color:var(--accent);box-shadow:inset 0 0 0 1px rgba(124,108,245,.35)}
+.capmark.connection{color:#6ec6d8;box-shadow:inset 0 0 0 1px rgba(110,198,216,.35)}
+.capnames{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1 1 220px}
+.capname{font-size:17px;font-weight:640;line-height:1.2}
+.capbadges{display:flex;flex-wrap:wrap;gap:5px}
+.capswitch{display:flex;align-items:center;gap:9px;margin-left:auto;flex:0 1 300px;justify-content:flex-end;text-align:right}
+.capwhat{margin-top:12px;padding-top:12px;border-top:1px solid var(--edge)}
+.capwhat .label{margin-bottom:4px}
+.capwhattext{color:var(--ink);font-size:14px;line-height:1.55}
+.capwhattext.empty{color:var(--ink-3);font-style:italic}
+.capfacts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;padding-top:10px;border-top:1px solid var(--edge);
+  font-size:12.5px;color:var(--ink-2)}
+.capfacts b{color:var(--ink-3);font-weight:500;text-transform:uppercase;font-size:10px;letter-spacing:.06em;margin-right:4px}
+@media (max-width:980px){.capswitch{margin:10px 0 0;flex:1 1 100%;justify-content:flex-start;text-align:left}}
+
+/* The one control that still looked like a browser default. */
+select.edit.sel{width:auto;min-width:180px;margin:0;padding:8px 32px 8px 12px;appearance:none;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,var(--ink-3) 50%),linear-gradient(135deg,var(--ink-3) 50%,transparent 50%);
+  background-position:calc(100% - 16px) 52%,calc(100% - 11px) 52%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+select.edit.sel:hover{border-color:var(--ink-3)}
+select.edit.sel option{background:#0e0e10;color:var(--ink)}
+.capidentity .wrow,.card .wrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+
+
+/* ------------------------------------------------------- small screens */
+/* Three panes do not fit on a phone. nav 56 + rail 232 leaves a 412px screen
+   about 120px of conversation, and a message came out one word per line while
+   the composer had no room to be typed in. Below 720px the rail stops being a
+   column and becomes a drawer over the main pane: the chat gets the whole
+   width, and the list is a tap away rather than permanently in the way.
+
+   Measured against a Pixel at 412 CSS px, 2026-09-22. */
+@media (max-width:720px){
+  /* One layout for every state: the rail and the side panel are overlays now,
+     so neither takes a grid column. */
+  #app,#app.side,#app.norail,#app.norail.side{grid-template-columns:var(--nav) 0 minmax(0,1fr) 0}
+
+  /* Placed explicitly, and this is load-bearing. A position:fixed grid child is
+     out of the flow, so the moment the rail became an overlay the remaining
+     items slid up a column: main landed in the 0px one and drew nothing at all
+     — a blank screen, no error. Naming each column pins them where they are. */
+  #nav{grid-column:1} #rail{grid-column:2} #main{grid-column:3} #side{grid-column:4}
+
+  #rail{position:fixed;top:0;bottom:0;left:var(--nav);z-index:40;
+    width:min(300px,calc(100vw - var(--nav) - 28px));
+    /* Off the screen entirely, not off its own width: it starts at var(--nav),
+       so -100% still left a 56px sliver of it beside the nav. */
+    transform:translateX(calc(-100% - var(--nav)));transition:transform var(--pane);
+    box-shadow:0 0 40px rgba(0,0,0,.5)}
+  #app.railopen #rail{transform:none}
+  /* norail views (settings, businesses) have nothing to show in it. */
+  #app.norail #rail{transform:translateX(calc(-100% - var(--nav)))}
+
+  #railtoggle{display:grid;place-items:center;width:30px;height:30px;flex:none;
+    padding:0;font-size:15px}
+  #app.norail #railtoggle{display:none}
+
+  /* Tapping the conversation puts the drawer away - the scrim is what makes
+     that feel like a dismissal rather than a dead tap. */
+  #app.railopen #main{position:relative}
+  #app.railopen #main::before{content:"";position:absolute;inset:0;z-index:39;
+    background:rgba(6,6,8,.55)}
+
+  /* Desk padding is a quarter of a phone's width. */
+  /* One line: handle, agent, name, controls. The chat head is a three-column
+     grid on a desk - name centred between the agent and its buttons - and the
+     drawer handle is a fourth item, which pushed every column along and stacked
+     the buttons down the screen. Here it is a row that does not wrap: the name
+     is the only elastic part, so it ellipses and everything else keeps its
+     place. `order` puts the agent's face beside the handle rather than after
+     its own name. */
+  #head,#head.chat{display:flex;flex-wrap:nowrap;align-items:center;
+    padding:7px 10px;gap:7px}
+  #head.chat #headleft,#head.chat #headmid,#headbtns{justify-self:auto}
+  #railtoggle{order:-2}
+  #head.chat #headmid{order:-1;flex:0 0 auto;text-align:left}
+  /* basis 0, not auto: the name takes what is left over after the handle, the
+     agent and the controls, instead of asking for its natural width first and
+     pushing "Routines (1)" off the edge. */
+  #head.chat #headleft{flex:1 1 0;min-width:0}
+  #head.chat .whoname{font-size:14px;min-width:0}
+  /* The state never shrinks: a long name cut to "Prospe..." beside a state cut
+     to "i..." reads as two faults. The name absorbs all of it instead. */
+  #head.chat .whoname small{font-size:11px;flex:0 0 auto}
+  /* 40px of agent is a desk's worth. */
+  #head.chat .who svg{width:26px;height:26px}
+  #headbtns{margin-left:auto;flex-wrap:nowrap;gap:3px;flex:0 0 auto}
+  #headbtns .btn{padding:4px 7px;font-size:11.5px;white-space:nowrap}
+  #head p{display:none}
+  /* A keyboard hint on a device with no keyboard, costing a line of the
+     conversation. */
+  .sendhint{display:none}
+  #body{padding:14px 12px 24px}
+  /* --kb is the keyboard, measured in app.js for the browsers that draw it over
+     the page instead of shrinking the layout. It is 0 everywhere else. */
+  #composer{padding:4px 10px calc(12px + env(safe-area-inset-bottom) + var(--kb,0px))}
+  .composer{padding:6px 8px 8px;border-radius:18px}
+  .msg{max-width:92%}
+
+  /* The working-copy panel was 380px of a 412px screen, with the chat behind
+     it in a sliver. Full width, over the top, like the drawer. */
+  #side{position:fixed;inset:0;left:var(--nav);width:auto;z-index:45}
+  #app:not(.side) #side{display:none}
+}
+
+/* The outcome of an offer, where its buttons were. */
+.offer .settled { margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+/* A pick-several answer: a box per choice and one send, rather than a button
+   each where the first tap would decide. */
+.tickrow {
+  display: flex; align-items: flex-start; gap: 9px;
+  padding: 7px 9px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line, #2a2a31);
+}
+.tickrow:hover { background: var(--hover, rgba(255,255,255,.04)); }
+.tickrow input { margin-top: 3px; flex: 0 0 auto; }
+.tickrow span { line-height: 1.35; }
+
+/* A small badge beside a name: owner, or an account nobody has claimed yet.
+   Not .pill, which is a full-width row elsewhere. */
+.tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;
+  font-size:.72rem;vertical-align:middle;border:1px solid var(--line);
+  color:var(--sub,#9a9aa6)}
+.tag.warn{border-color:#d9a83c;color:#d9a83c}
+
+/* ------------------------------------------------------------------- the desk
+
+   The screen you land on. Two shapes over the same content: the Board is one
+   column read top to bottom, the Hall stands the waiting agents in a queue.
+
+   It gets more air than anything else in the app on purpose - it is read at a
+   glance, from across a desk, before you have decided to do anything. Sections
+   are separated by a rule and by space, never by a card: a page of boxes reads
+   as a control panel, and this is meant to read as a page. */
+.desk{max-width:760px;margin:0 auto;padding:24px 8px 80px}
+.deskhead{margin-bottom:8px}
+.deskgreet{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em}
+.deskgreet .count{color:var(--accent)}
+.desksince{margin:6px 0 0;color:var(--ink-3);font-size:12px}
+.desksec{margin-top:36px}
+.desksec > .label{margin-bottom:4px;display:block}
+.deskempty{color:var(--ink-3);font-size:13px;margin:10px 0 0}
+.deskfoot{color:var(--ink-3);font-size:12px;margin-top:32px}
+
+/* the quiet half: what happened, and what is still going. One rule per line,
+   no border on the last, and nothing here is a button. */
+.deskline{display:flex;gap:10px;align-items:baseline;padding:9px 0;
+  border-bottom:1px solid var(--edge);font-size:13px;color:var(--ink-2)}
+.deskline:last-child{border-bottom:0}
+.deskwhen{color:var(--ink-3);font-size:12px;flex:none;width:62px;white-space:nowrap}
+.deskline .dot{align-self:center}
+.deskwhat{min-width:0}
+.desksub{display:block;color:var(--ink-3);font-size:12px}
+
+/* ---- one agent at your desk */
+.knock{display:flex;gap:16px;padding:20px 0;border-bottom:1px solid var(--edge)}
+.knock:last-of-type{border-bottom:0}
+.knockface{flex:none}
+.knockbody{flex:1;min-width:0}
+.knockhead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+.knockwho{font-weight:600}
+.knockbiz{color:var(--ink-3)}
+.knockwaited{font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--ink-3)}
+/* An hour is the point at which waiting stops being normal. */
+.knockwaited.long{color:var(--warn)}
+.knockask{margin:0;font-size:14px;line-height:1.55}
+.knockjob{margin-top:5px;color:var(--ink-3);font-size:12px}
+.knockheld{margin-top:6px;color:var(--ink-3);font-size:12px}
+.knockbtns{margin-top:13px}
+/* Answers sit in a row here, not stacked full width. In the thread an answer is
+   a line of the conversation and takes the width; on this screen four agents are
+   on the page at once, and four stacks of full-width buttons is a page of
+   buttons. They still wrap, and a long answer still takes its own line. A
+   pick-many list stays full width - a column of tick boxes is a column. */
+.knockbtns>.btn.choice{flex:0 1 auto;max-width:100%;text-align:center;padding:7px 13px}
+.knockbtns>.choices{flex:1 1 100%}
+/* the one at the front of the Hall, which is the only thing on the screen
+   being asked rather than listed */
+.knock.big{border-bottom:0;padding:22px 0 4px}
+.knock.big .knockask{font-size:15px}
+
+/* ---- the Hall's corridor. Nearer is larger and brighter: the sizes are real
+   sizes, not a scale, because an agent scaled down is a blurry agent and these
+   are drawn rather than photographed. */
+.corridor{display:flex;align-items:flex-end;gap:26px;flex-wrap:wrap;
+  margin-top:30px;padding-bottom:20px;border-bottom:1px solid var(--edge)}
+.inline{display:flex;flex-direction:column;align-items:center;gap:8px;
+  transition:opacity var(--fast)}
+.inline:hover{opacity:1 !important}
+.inline .stand{display:block;padding:5px;border-radius:50%}
+.inline.front .stand{background:var(--card);box-shadow:inset 0 0 0 1px var(--accent)}
+.inlinenm{font-size:12px;font-weight:600;white-space:nowrap}
+.inlinewt{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.inlinewt.long{color:var(--warn)}
+
+@media (max-width:720px){
+  .desk{padding:16px 2px 80px}
+  .deskgreet{font-size:19px}
+  .corridor{gap:18px}
+}

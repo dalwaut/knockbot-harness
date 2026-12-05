@@ -1,0 +1,57 @@
+https://homeserver.example.ts.net (tailnet only)
+|-- / proxy http://127.0.0.1:8787
+
+https://homeserver.example.ts.net:8443 (tailnet only)
+|-- / proxy http://127.0.0.1:8096
+
+https://homeserver.example.ts.net:8444 (tailnet only)
+|-- / proxy http://127.0.0.1:8114
+
+https://homeserver.example.ts.net:8445 (tailnet only)
+|-- / proxy http://127.0.0.1:8080
+
+https://homeserver.example.ts.net:8446 (tailnet only)
+|-- / proxy http://127.0.0.1:8121
+
+https://homeserver.example.ts.net:8447 (tailnet only)
+|-- / proxy http://127.0.0.1:8447
+
+https://homeserver.example.ts.net:8448 (tailnet only)
+|-- / proxy http://127.0.0.1:8448
+
+https://homeserver.example.ts.net:8449 (tailnet only)
+|-- / proxy http://127.0.0.1:8122
+
+https://homeserver.example.ts.net:8450 (tailnet only)
+|-- / proxy http://127.0.0.1:8095
+
+https://homeserver.example.ts.net:8451 (tailnet only)
+|-- / proxy http://127.0.0.1:8124
+
+https://homeserver.example.ts.net:8452 (tailnet only)
+|-- / proxy http://127.0.0.1:8133
+
+https://homeserver.example.ts.net:8453 (tailnet only)
+|-- / proxy http://127.0.0.1:8135
+
+https://homeserver.example.ts.net:8454 (tailnet only)
+|-- / proxy http://127.0.0.1:8141
+
+https://homeserver.example.ts.net:8455 (tailnet only)
+|-- / proxy http://100.64.0.23:8090
+
+https://homeserver.example.ts.net:8456 (tailnet only)
+|-- / proxy http://127.0.0.1:8136
+
+https://homeserver.example.ts.net:8457 (tailnet only)
+|-- / proxy http://127.0.0.1:8457
+
+https://homeserver.example.ts.net:8459 (tailnet only)
+|-- / proxy http://127.0.0.1:8150
+
+https://homeserver.example.ts.net:8460 (tailnet only)
+|-- / proxy http://127.0.0.1:54480
+
+https://homeserver.example.ts.net:8461 (tailnet only)
+|-- / proxy http://127.0.0.1:54421
+

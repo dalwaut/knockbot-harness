@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- interactive-widget=resizes-content: when the on-screen keyboard opens, the
+     layout shrinks to what is left rather than the keyboard being drawn over
+     the page. Without it the composer sits underneath the keys. viewport-fit
+     with the safe-area insets in style.css keeps it clear of the gesture bar. -->
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>KnockBot</title>
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" href="/icon.svg">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="stylesheet" href="/style.css">
+
+<div id="app">
+  <nav id="nav">
+    <div class="logo">
+      <svg width="24" height="24" viewBox="0 0 100 100">
+        <rect x="12" y="16" width="76" height="68" rx="24" fill="#7c6cf5"/>
+        <rect x="34" y="40" width="10" height="22" rx="5" fill="#0b0b0c"/>
+        <rect x="56" y="40" width="10" height="22" rx="5" fill="#0b0b0c"/></svg>
+    </div>
+    <button class="navbtn on" data-v="landing" title="The Desk">▦</button>
+    <button class="navbtn"    data-v="work"  title="Work">▤</button>
+    <button class="navbtn"    data-v="agents" title="Agents">◍</button>
+    <button class="navbtn"    data-v="flows"  title="Workflows">⑂</button>
+    <button class="navbtn"    data-v="caps"   title="Skills and connections">⚿</button>
+    <button class="navbtn"    data-v="biz"    title="Businesses">⌂</button>
+    <div class="spacer"></div>
+    <button class="navbtn"    data-v="settings" title="Settings">⚙</button>
+  </nav>
+
+  <aside id="rail">
+    <div id="railhead"><h2 id="railtitle">Work</h2></div>
+    <div id="raillist"></div>
+    <div id="railfoot"><span id="spend">—</span><button class="btn quiet" id="refresh">↻</button></div>
+  </aside>
+
+  <main id="main">
+    <div id="head"><button class="btn quiet" id="railtoggle" aria-label="Agents and jobs" title="Agents and jobs">☰</button><div id="headleft"></div><div id="headmid" style="min-width:0"><h1 id="title">—</h1><p id="sub"></p></div>
+      <div id="headbtns" class="btns"></div></div>
+    <div id="body"></div>
+    <div id="composer"></div>
+  </main>
+
+  <aside id="side">
+    <div id="sidehead"><span class="label" id="sidetitle">Working copy</span>
+      <button class="btn quiet" id="closeside">✕</button></div>
+    <div id="sidebody"></div>
+  </aside>
+</div>
+<div id="toast"></div>
+<script src="/app.js"></script>
+<script src="/desk.js"></script>
+<script src="/wizard.js"></script>
+<script src="/routines.js"></script>
+<script src="/workflows.js"></script>
+<script src="/caps.js"></script>

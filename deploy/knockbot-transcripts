@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# knockbot-transcripts — expose each KnockBot job's own Claude transcript under
+# one folder an agent can be granted.
+#
+# Claude Code files a transcript per working directory, so every job already has
+# a full record of what it did at
+#   ~/.claude/projects/-workspace-knockbot-home-workspaces-<business>-jobs-<id>/
+# Nothing addressed them. This links them by job id, so "read what t0043
+# actually did" is a path rather than an archaeology exercise.
+#
+# It links, never copies: no second copy of anything to keep in step, and
+# nothing here to prune when a transcript is deleted.
+#
+# One folder per business, transcripts/<business>/<job>. The job-transcripts
+# capability is dir:.../transcripts/{project}, so an agent reads its own
+# business's runs and no one else's: every tool result of every job lands here,
+# and a flat folder handed all of them to every agent of every business.
+#
+# Installed on homeserver as ~/.local/bin/knockbot-transcripts, run by
+# knockbot-transcripts.timer.
+set -euo pipefail
+
+PROJECTS="$HOME/.claude/projects"
+OUT="/srv/knockbot/home/transcripts"
+PREFIX="-workspace-knockbot-home-workspaces-"
+
+mkdir -p "$OUT"
+
+# Drop links whose target is gone, so the folder never lies about what exists,
+# and the flat <job>-<business> links from before the folders were per business.
+find "$OUT" -mindepth 2 -maxdepth 2 -type l ! -exec test -e {} \; -delete 2>/dev/null || true
+find "$OUT" -mindepth 1 -maxdepth 1 -type l -delete 2>/dev/null || true
+
+# A folder for every business, jobs or not: the grant hands each agent its own
+# business's folder, and one that does not exist yet is a broken grant.
+for w in /srv/knockbot/home/workspaces/*/; do
+  mkdir -p "$OUT/$(basename "$w")"
+done
+
+n=0
+for d in "$PROJECTS/$PREFIX"*-jobs-*; do
+  [ -d "$d" ] || continue
+  base=${d##*/}                      # -workspace-...-<business>-jobs-<id>
+  rest=${base#$PREFIX}               # <business>-jobs-<id>
+  business=${rest%%-jobs-*}
+  job=${rest##*-jobs-}
+  mkdir -p "$OUT/$business"
+  ln -sfn "$d" "$OUT/$business/$job"
+  n=$((n+1))
+done
+echo "$n job transcript(s) linked in $OUT"

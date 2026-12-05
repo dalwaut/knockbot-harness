@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8">
+<title>KnockBot at phone width</title>
+<!--
+  The screens preview, in a real phone's viewport.
+
+    cd web/tests && cp ../*.js ../style.css . && python3 -m http.server 8123 --bind 127.0.0.1 &
+    chromium --headless --no-sandbox --virtual-time-budget=6000 \
+      --window-size=412,915 --screenshot=phone.png \
+      "http://127.0.0.1:8123/phone.html?screen=chat&w=412"
+
+  Why this page exists rather than just a narrower --window-size: headless
+  Chromium will not open a window under about 500px, and it does not say so. Ask
+  for 412 and you get a 500px LAYOUT cropped to a 412px IMAGE - so the phone
+  rules are never exercised, everything looks like it fits, and the parts that
+  actually overflow are simply outside the picture. An iframe has whatever
+  viewport it is given, so the media queries fire at the width you asked for.
+
+  ?w= the width (default 412) · ?h= the height (default 915)
+  ?screen= is handed through to screens-preview.html.
+-->
+<style>html,body{margin:0;background:#000}iframe{border:0;display:block}</style>
+<script>
+  const q = new URLSearchParams(location.search);
+  const w = q.get("w") || 412, h = q.get("h") || 915;
+  q.delete("w"); q.delete("h");
+  document.write(`<iframe width="${+w}" height="${+h}" src="screens-preview.html?${q}"></iframe>`);
+</script>

@@ -1,0 +1,7 @@
+spike/requests.log
+__pycache__/
+
+# The test pages run the real viewer, so its files are copied in beside them.
+# Copies, never sources - committing them is how a second app.js gets edited.
+web/tests/*.js
+web/tests/*.css

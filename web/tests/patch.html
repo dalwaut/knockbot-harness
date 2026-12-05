@@ -1,0 +1,2319 @@
+<!doctype html><meta charset="utf-8">
+<!--
+  What the viewer promises: nothing reloads. New things fade in, things that
+  have gone fade out, and something that merely says something different is
+  swapped where it stands - no animation, no flicker, and never out from under
+  somebody's cursor. This page proves patch() in app.js does exactly that.
+
+  Run it:
+    cd web/tests && cp ../app.js .
+    chromium --headless=new --no-sandbox --virtual-time-budget=3000 \
+      --dump-dom file://$PWD/patch.html | grep -o 'id="result">[^<]*'
+
+  Every check must read true. app.js is copied in beside this file rather than
+  linked, because the scripts are loaded relative to it.
+
+  Opened as a file, with no server in front of it. There was a python
+  http.server here once, and inside the knockbot service Chrome answered
+  127.0.0.1 with ERR_ACCESS_DENIED - an error page instead of the suite - while
+  curl reached the same port from the same unit. So no codebase job could ever
+  go green. Nothing on this page needs HTTP.
+
+  Do not point a headless browser at the running viewer instead: its event
+  stream never ends, so the page never finishes loading and --dump-dom waits for
+  ever.
+-->
+<div id="nav"></div><div id="rail"><div id="railtitle"></div><div id="raillist"></div></div><div id="spend"></div>
+<div id="title"></div><div id="sub"></div><div id="headbtns"></div><div id="body"></div>
+<div id="head"><div id="headleft"></div><div id="headmid"></div></div><div id="composer"></div><div id="app"></div><div id="side"></div><div id="sidetitle"></div><div id="sidebody"></div>
+<button id="closeside"></button><button id="refresh"></button><div id="toast"></div>
+<div id="result">running</div>
+<script>
+  // Keep app.js's own start-up from reaching the network.
+  window.fetch = () => Promise.resolve({ json: () => Promise.resolve({ businesses: [], spend: {}, settings: {} }) });
+  window.EventSource = function () { return { addEventListener() {} }; };
+</script>
+<script src="app.js"></script>
+<script src="desk.js"></script>
+<script src="wizard.js"></script>
+<script src="routines.js"></script>
+<script src="workflows.js"></script>
+<script src="caps.js"></script>
+<script>
+const out = [];
+const el = (k, text, cls) => { const d = document.createElement("div");
+  if (k) d.dataset.k = k; d.textContent = text; if (cls) d.className = cls; return d; };
+const tree = (...kids) => { const t = document.createElement("div"); kids.forEach(k => t.append(k)); return t; };
+const live = document.getElementById("body");
+const byk = k => [...live.children].find(n => n.dataset.k === k);
+
+// 1. a node that has not changed is the same node afterwards
+live.append(el("a", "one"), el("b", "two"));
+const wasA = byk("a");
+patch(live, tree(el("a", "one"), el("b", "two")));
+out.push("unchanged-identity:" + (byk("a") === wasA));
+out.push("unchanged-no-fade:" + !byk("a").classList.contains("in"));
+
+// 2. changed text is swapped in place, with no arrival animation
+patch(live, tree(el("a", "ONE"), el("b", "two")));
+out.push("changed-text:" + (byk("a").textContent === "ONE"));
+out.push("changed-no-fade:" + !byk("a").classList.contains("in"));
+
+// 3. something new fades in
+patch(live, tree(el("a", "ONE"), el("b", "two"), el("c", "three")));
+out.push("new-fades:" + byk("c").classList.contains("in"));
+
+// 4. something removed fades out first, then goes
+patch(live, tree(el("a", "ONE"), el("c", "three")));
+const leaving = [...live.children].find(n => n.dataset.k === "b");
+out.push("gone-fades-out:" + (!!leaving && leaving.classList.contains("out")));
+
+// 5. a node somebody opened is left alone
+const kept = el("", "opened file"); kept.dataset.keep = "1"; live.append(kept);
+patch(live, tree(el("a", "ONE"), el("c", "three")));
+out.push("keep-survives:" + live.contains(kept));
+
+// 6. focus is never yanked out from under typing
+const inp = document.createElement("input"); inp.dataset.k = "form";
+const holder = el("form-wrap", ""); holder.dataset.k = "form-wrap"; holder.append(inp);
+live.append(holder); inp.focus();
+patch(live, tree(el("a", "ONE"), el("c", "three"), el("form-wrap", "REPLACED")));
+out.push("focus-kept:" + (document.activeElement === inp));
+
+// 7. something new in the MIDDLE is inserted where it belongs, not appended to
+// the end and shuffled up - that snap is what a fade is supposed to replace.
+live.innerHTML = "";
+live.append(el("x", "first"), el("z", "last"));
+patch(live, tree(el("x", "first"), el("y", "middle"), el("z", "last")));
+out.push("insert-in-place:" + ([...live.children].map(n => n.dataset.k).join(",") === "x,y,z"));
+
+// 8. a card is rebuilt even while its own button holds focus. Pressing Rename
+// focuses the button inside the card that then has to grow a form.
+live.innerHTML = "";
+const card = el("card", ""); const btn = document.createElement("button");
+btn.textContent = "Rename"; card.append(btn); live.append(card);
+btn.focus();
+const grown = el("card", ""); grown.innerHTML = "<button>Rename</button><input>";
+patch(live, tree(grown));
+out.push("rebuild-under-button:" + !!live.querySelector("input"));
+
+// 9. ...and a redraw of the form somebody is typing in keeps the field itself,
+// with what is in it and the cursor where they left it. The field survives
+// because it is the same node, not because the draw was refused.
+live.innerHTML = "";
+const form = el("form-wrap2", ""); const inp2 = document.createElement("input");
+inp2.dataset.k = "field:name"; form.append(inp2); live.append(form);
+inp2.focus(); inp2.value = "half a senten";
+const again = el("form-wrap2", "");
+const fresh = document.createElement("input");
+fresh.dataset.k = "field:name"; fresh.placeholder = "changed"; again.append(fresh);
+patch(live, tree(again));
+out.push("typing-protected:" + (document.activeElement === inp2 &&
+  inp2.value === "half a senten" && inp2.placeholder === "changed"));
+
+// 10. switching section actually swaps what is on screen. The rail title
+// changing while the pane does not is the symptom of a patch that thinks the
+// new screen is the old one.
+live.innerHTML = "";
+state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+  operates: "carefully", skills: [], connections: [], grants: [], jobs: [] }] }],
+  capabilities: [], spend: {}, settings: {} };
+sel = "poster"; view = "work"; draw();
+const workFirst = document.getElementById("body").firstElementChild?.className || "none";
+view = "agents"; draw();
+const agentFirst = document.getElementById("body").firstElementChild?.className || "none";
+out.push("view-switch:" + (workFirst !== agentFirst) + " (" + workFirst + " -> " + agentFirst + ")");
+
+// 11. a business with no agents in it must not stop the screen drawing. A nil
+// list came over as null, the rail walked it, and every view froze at once
+// while the rail title went on changing - which looks exactly like an app that
+// has stopped listening.
+try {
+  state = { businesses: [{ name: "empty", agents: null },
+    { name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+      operates: "carefully", skills: [], connections: [], grants: [], jobs: null }] }],
+    capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "poster"; draw();
+  const rows = document.getElementById("raillist").querySelectorAll(".row").length;
+  out.push("empty-business-ok:" + (rows === 1));
+} catch (e) { out.push("empty-business-ok:threw " + e.message); }
+
+// 12. a business opens to its own page, and an agent in it folds open without
+// anything else on the screen moving.
+try {
+  state = { businesses: [{ name: "acme", label: "Acme", bot: "", agents: [
+    { id: "poster", name: "Poster", job: "writes", operates: "carefully",
+      skills: [], connections: [], grants: [], spent_week: 1.5,
+      jobs: [{ id: "t1", title: "A job", status: "running", step: "draft", spent: 0.5 }] }] }],
+    capabilities: [], spend: {}, settings: {} };
+  view = "biz"; bizSel = ""; draw();
+  const cards = document.getElementById("body").querySelectorAll(".card").length;
+  bizSel = "acme"; draw();
+  const face = !!document.getElementById("body").querySelector(".profile");
+  const folded = !!document.getElementById("body").querySelector(".aghead") &&
+    !document.getElementById("body").querySelector(".agbody");
+  openAgents.add("poster"); draw();
+  const opened = !!document.getElementById("body").querySelector(".agjob");
+  out.push("biz-detail:" + (cards >= 1 && face && folded && opened));
+} catch (e) { out.push("biz-detail:threw " + e.message); }
+
+// 13. picking an option in a form must not replay the form's arrival. Rebuild
+// the same open form twice: the second one is not animated.
+try {
+  state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+    operates: "carefully", skills: [], connections: [], grants: [], jobs: [] }] }],
+    workflows: [{ id: "w1", name: "A recipe", summary: "does a thing", steps: 3, gates: 1, project: "acme" }],
+    capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "poster"; newJobFor = "poster"; jobFlow = ""; draw();
+  const first = document.querySelector('[data-k="newjob"] .form').classList.contains("in");
+  jobFlow = "w1"; draw();                       // the same click the picker makes
+  const second = document.querySelector('[data-k="newjob"] .form').classList.contains("in");
+  out.push("form-does-not-reflash:" + (first && !second));
+  newJobFor = "";
+} catch (e) { out.push("form-does-not-reflash:threw " + e.message); }
+
+// 14. the jobs popup lists what is open, and colours it by state
+try {
+  state.businesses[0].agents[0].jobs = [
+    { id: "t1", title: "Now", status: "running", spent: 0.2 },
+    { id: "t2", title: "Later", status: "waiting" },
+    { id: "t3", title: "Old", status: "done", closed: "2026-09-01T10:00:00" }];
+  jobsOpen = true; draw();
+  const rows = [...document.querySelectorAll(".pop .popjob")];
+  out.push("jobs-popup:" + (rows.length === 2 &&
+    !!rows[0].querySelector(".d-running") && !!rows[1].querySelector(".d-waiting")));
+  jobsOpen = false;
+} catch (e) { out.push("jobs-popup:threw " + e.message); }
+
+// 15. Work is the conversation: the thread and the composer, no job cards in
+// the middle of it, and a job mentioned in a message is a pill you can click.
+try {
+  state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster",
+    job: "writes", operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t9", title: "A post", status: "waiting on you", gate_step: "publish",
+             files: ["draft.md"], spent: 0.4 }],
+    chat: [
+      { id: "m1", who: "you", text: "write the post", when: "2026-09-12T01:00:00" },
+      { id: "m2", who: "agent", job: "t9", kind: "gate", text: "Approval before I publish",
+        files: ["draft.md"], when: "2026-09-12T01:05:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "poster"; jobsOpen = false; draw();
+  const b = document.getElementById("body");
+  const msgs = b.querySelectorAll(".msg").length;
+  // The box is its own slot below the thread now, not part of the scroll.
+  const composer = !!document.querySelector("#composer .composer textarea");
+  const pill = !!b.querySelector(".pill");
+  const approve = [...b.querySelectorAll(".btn")].some(x => x.textContent === "Yes, go ahead");
+  const noCards = !b.querySelector(".stack");
+  out.push("work-is-chat:" + (msgs === 2 && composer && pill && approve && noCards));
+} catch (e) { out.push("work-is-chat:threw " + e.message); }
+
+// 16. a restricted choice is a menu: the question stays a question and every
+// choice becomes something you press, with its own words on it.
+//
+// The line arrives already split. There used to be a parser in app.js that pulled
+// the choices out of the prose, and the Go one in internal/telegram/choices.go,
+// and they did not match the same thing - Go took "1)" and "1.", this took "1)"
+// with a single digit - so a bot numbering its choices "1." got buttons on a phone
+// and a wall of prose here. lineAsk in cmd/knockbot/tell.go now splits once and
+// strips the prose it split, which is the payload this fixture carries. The Go
+// side of it is TestAProseNumberedLineArrivesAlreadySplit.
+//
+// The job's options are deliberately the digits a scrape would leave behind: the
+// line's own list must win over them, which is what made three readable choices
+// render as three bare digits once.
+try {
+  const q = 'Which topic should I write?';
+  state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+    operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t7", title: "A post", status: "waiting on you", options: ["1","2","3"] }],
+    chat: [{ id: "m1", who: "agent", job: "t7", kind: "ask", text: q, when: "2026-09-12T02:00:00",
+      options: ["The first one.", "The second one.", "The third one."] }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "poster"; jobsOpen = false; newJobFor = ""; draw();
+  const b = document.getElementById("body");
+  const choices = [...b.querySelectorAll(".btn.choice")];
+  const asked = b.querySelector(".msgtext").textContent.trim();
+  out.push("choices-are-buttons:" + (choices.length === 3 &&
+    choices[0].textContent === "1) The first one." &&
+    asked === "Which topic should I write?"));
+} catch (e) { out.push("choices-are-buttons:threw " + e.message); }
+
+// 16b. a question with no numbered list is still a question with an answer.
+// Past a gate the agent asks plain yes-or-no things ("publish it now?"), and
+// the thread offered nothing to press for them: no options to turn into
+// buttons and no gate_step, so the only way on was to type "yes". Telegram has
+// had these two buttons all along.
+try {
+  state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+    operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t6", title: "A post", status: "waiting on you" }],
+    chat: [{ id: "mplain", who: "agent", job: "t6", kind: "ask",
+             text: "Publish it to boxwood.example now?", when: "2026-09-12T02:00:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "poster"; jobsOpen = false; newJobFor = ""; draw();
+  // Scoped to this message: patch() leaves a removed node in place while it
+  // fades, so the thread still holds the previous check's buttons.
+  const mine = [...document.getElementById("body")
+    .querySelectorAll('[data-k="msg:mplain"] .btn')].map(x => x.textContent);
+  out.push("yes-no-without-a-list:" +
+    (mine.includes("Yes, go ahead") && mine.includes("No, stop it")));
+} catch (e) { out.push("yes-no-without-a-list:threw " + e.message); }
+
+// 16c. and a job that offered a list does not also get them - the list IS the
+// answer, and a stray "Yes, go ahead" beside three topics answers nothing.
+try {
+  const q = 'Which topic? 1) The first one. 2) The second one.';
+  state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+    operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t5", title: "A post", status: "waiting on you", options: ["1","2"] }],
+    chat: [{ id: "mlist", who: "agent", job: "t5", kind: "ask", text: q, when: "2026-09-12T02:00:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "poster"; jobsOpen = false; newJobFor = ""; draw();
+  const listed = [...document.getElementById("body")
+    .querySelectorAll('[data-k="msg:mlist"] .btn')].map(x => x.textContent);
+  out.push("no-stray-yes-beside-a-list:" +
+    (listed.length === 2 && !listed.includes("Yes, go ahead")));
+} catch (e) { out.push("no-stray-yes-beside-a-list:threw " + e.message); }
+
+// 16d. the choices the agent actually gave, carried on the line rather than
+// numbered into its prose. This is the shape everything writes now - step.json
+// and a chat reply both - and for a while it reached the store and the browser
+// and was dropped by the copy in between, so five carefully written answers
+// arrived under the question as "Yes, go ahead / No, stop it".
+try {
+  state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+    operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t9", title: "A post", status: "waiting on you" }],
+    chat: [{ id: "mopt", who: "agent", job: "t9", kind: "ask",
+             text: "Which of these should I fix first?",
+             options: ["Answer options a step can carry", "Record your answer first"],
+             when: "2026-09-12T02:00:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "poster"; jobsOpen = false; newJobFor = ""; draw();
+  const got = [...document.getElementById("body")
+    .querySelectorAll('[data-k="msg:mopt"] .btn')].map(x => x.textContent);
+  out.push("line-options-beat-yes-no:" + (got.length === 2 &&
+    got[0] === "1) Answer options a step can carry" &&
+    !got.includes("Yes, go ahead")));
+} catch (e) { out.push("line-options-beat-yes-no:threw " + e.message); }
+
+// 16d2. a question already said without its choices still gets them.
+// t0066: the give-up branch wrote two options onto the job and said the question
+// with a call that carries none, so the panel offered "Leave the branch and stop"
+// and the conversation offered "Yes, go ahead / No, stop it" - under a question
+// where one of those means nothing and the other stops the job. Fixing the runner
+// only helps questions asked afterwards; the line already written never changes.
+// So the card asks the job as a last resort, which repairs every line already in
+// the store without rewriting one.
+try {
+  state = { businesses: [{ name: "acme", agents: [{ id: "overseer", name: "Overwatch",
+    job: "watches", operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t0066", title: "Fix 4.8", status: "waiting on you",
+             asking: "I cannot get knockbot's check to pass.",
+             options: ["Leave the branch and stop", "Throw the change away"] }],
+    chat: [{ id: "mnoopt", who: "agent", job: "t0066", kind: "ask",
+             text: "I could not get this green after three tries.",
+             when: "2026-09-25T22:40:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "overseer"; jobsOpen = false; newJobFor = ""; draw();
+  const got = [...document.getElementById("body")
+    .querySelectorAll('[data-k="msg:mnoopt"] .btn')].map(x => x.textContent);
+  out.push("the-job-supplies-choices-the-line-lacks:" + (
+    got.some(t => t.includes("Leave the branch and stop")) &&
+    got.some(t => t.includes("Throw the change away")) &&
+    // And not the two that answer nothing here. "No, stop it" stops the job.
+    !got.includes("Yes, go ahead") && !got.includes("No, stop it")));
+} catch (e) { out.push("the-job-supplies-choices-the-line-lacks:threw " + e.message); }
+
+// 16c8. switching agents closes what belonged to the last one.
+// Clicking Poster in the rail left you reading Poster's chat with Overwatch's desk
+// still open beside it, and the panel carries no label saying whose desk it is - so
+// it read as Poster's files. Same for a job panel, the jobs and routines dropdowns,
+// and a half-typed field.
+try {
+  const two = { businesses: [{ name: "acme", agents: [
+    { id: "overseer", name: "Overwatch", job: "watches", operates: "carefully",
+      skills: [], connections: [], grants: [], chat: [],
+      jobs: [{ id: "t0065", title: "Watch the harness", status: "waiting on you" }] },
+    { id: "poster", name: "Poster", job: "writes", operates: "weekly",
+      skills: [], connections: [], grants: [], chat: [],
+      jobs: [{ id: "t0061", title: "Weekly post", status: "done" }] },
+  ] }], workflows: [], capabilities: [], spend: {}, settings: {} };
+  state = two; view = "work"; sel = "overseer"; jobsOpen = false; newJobFor = ""; draw();
+
+  // Overwatch's desk is open, its jobs dropdown is down, and a field is half typed.
+  sideView = "desk"; deskAgent = "overseer"; sideOpen = true;
+  jobsOpen = true; routinesOpen = true; newJobFor = "overseer";
+  draft.field = "title"; selJob = "t0065";
+  switchAgent("poster");
+  out.push("switching-agents-closes-the-side-panel:" + (sideOpen === false));
+  out.push("switching-agents-forgets-whose-desk-it-was:" + (deskAgent === null));
+  out.push("switching-agents-closes-the-dropdowns:" + (!jobsOpen && !routinesOpen));
+  out.push("switching-agents-drops-the-selected-job:" + (selJob === null));
+  out.push("switching-agents-abandons-a-half-typed-field:" +
+    (newJobFor === "" && draft.field === ""));
+  out.push("switching-agents-selects-the-new-one:" + (sel === "poster"));
+
+  // Clicking the agent you are already on does not shut the folder you work in.
+  sideView = "desk"; deskAgent = "poster"; sideOpen = true;
+  switchAgent("poster");
+  out.push("reselecting-the-same-agent-keeps-its-desk-open:" +
+    (sideOpen === true && deskAgent === "poster"));
+
+  // And the guard, for a call site that sets sel without going through the switch:
+  // a draw must not render another agent's desk or another agent's job.
+  sel = "overseer"; sideView = "desk"; deskAgent = "poster"; sideOpen = true; draw();
+  out.push("a-draw-refuses-another-agents-desk:" + (sideOpen === false));
+  sel = "overseer"; sideView = "job"; selJob = "t0061"; sideOpen = true; draw();
+  out.push("a-draw-refuses-another-agents-job:" + (sideOpen === false));
+  // Its own job is still fine.
+  sideView = "job"; selJob = "t0065"; sideOpen = true; draw();
+  out.push("a-draw-keeps-this-agents-own-job:" + (sideOpen === true));
+  sideOpen = false; selJob = null; deskAgent = null; sideView = "job";
+} catch (e) { out.push("switching-agents-closes-the-side-panel:threw " + e.message); }
+
+// 16c9. "waiting for an answer from you" has one definition, and closed jobs are not.
+// t0066 was approved, went green, was merged and closed - and the badge beside
+// Overwatch still read 2 with one job actually open. The predicate was written out
+// six times in app.js and exactly one copy left out `!j.closed`: the one on the
+// rail. Tested as the function rather than as the badge, because the rail's DOM in
+// this file carries rows left by earlier checks - which is how the first draft of
+// this check passed while reading somebody else's screen.
+try {
+  const agent = { id: "overseer", jobs: [
+    { id: "t0065", title: "Watch the harness", status: "waiting on you" },
+    { id: "t0066", title: "Fix 4.8", status: "waiting on you", closed: "2026-09-26T11:16:28" },
+    { id: "t0067", title: "Fix 4.2", status: "cancelled", closed: "2026-09-26T11:16:28" },
+  ] };
+  out.push("one-open-question-is-counted-once:" + (openQuestions(agent) === 1));
+  out.push("a-closed-job-is-not-waiting-on-you:" +
+    !needsAnswer({ status: "waiting on you", closed: "2026-09-26T11:16:28" }));
+  out.push("an-open-question-still-counts:" + needsAnswer({ status: "waiting on you" }));
+  out.push("a-cancelled-job-is-not-waiting-on-you:" + !needsAnswer({ status: "cancelled" }));
+  out.push("no-open-questions-counts-zero:" + (openQuestions(
+    { jobs: [{ status: "waiting on you", closed: "2026-09-26T11:16:28" }] }) === 0));
+  out.push("an-agent-with-no-jobs-counts-zero:" + (openQuestions({}) === 0));
+  // The words beside the name agree with the count.
+  out.push("doing-now-ignores-closed-jobs:" + (doingNow(agent) === "waiting on you"));
+  out.push("doing-now-is-idle-when-only-closed-work-is-left:" + (doingNow(
+    { id: "x", jobs: [{ status: "waiting on you", closed: "2026-09-26T11:16:28" }] }) === "idle"));
+} catch (e) { out.push("one-open-question-is-counted-once:threw " + e.message); }
+
+// 16d3. a settled question shows which option was taken.
+// Every past choice drew the same grey, so the one record of a decision read as
+// four things nobody picked - while the answer sat in the next line of the same
+// conversation. Marked from that line, on exact text, and a pick-many reply is
+// split on "; " first: comparing a whole ticked reply against one option is the
+// bug that filed every multiple choice as a refusal.
+try {
+  const askLine = { id: "mdone", who: "agent", job: "t0050", kind: "ask",
+    text: "Which way?", options: ["Leave it open", "Close it", "Ask again"],
+    when: "2026-09-25T10:00:00" };
+  const reply = { id: "mreply", who: "you", job: "t0050", text: "Close it",
+    when: "2026-09-25T10:01:00" };
+  // A line after it, so the ask is history rather than the live question.
+  const later = { id: "mlater", who: "agent", job: "t0050", text: "Done.",
+    when: "2026-09-25T10:02:00" };
+  state = { businesses: [{ name: "acme", agents: [{ id: "overseer", name: "Overwatch",
+    job: "watches", operates: "carefully", skills: [], connections: [], grants: [],
+    // Open, deliberately: this checks an answered question that is still on a live
+    // job, where every option stays and one is marked. Closing it reduces the
+    // message to the question and the answer, which 16d4 covers.
+    jobs: [{ id: "t0050", title: "A settled one", status: "waiting" }],
+    chat: [askLine, reply, later] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "overseer"; jobsOpen = false; newJobFor = ""; draw();
+  const past = [...document.getElementById("body")
+    .querySelectorAll('[data-k="msg:mdone"] .choice-past')];
+  const marked = past.filter(n => n.classList.contains("chosen")).map(n => n.textContent);
+  out.push("a-settled-question-shows-what-was-chosen:" + (
+    past.length === 3 && marked.length === 1 && marked[0].includes("Close it")));
+  // The ones not taken stay unmarked, and nothing is guessed.
+  out.push("the-options-not-taken-stay-unmarked:" + (
+    past.filter(n => !n.classList.contains("chosen")).length === 2));
+  // A reply that matches no option marks nothing rather than the nearest thing.
+  state.businesses[0].agents[0].chat = [askLine,
+    { id: "mreply", who: "you", job: "t0050", text: "something else entirely",
+      when: "2026-09-25T10:01:00" }, later];
+  draw();
+  out.push("an-answer-matching-no-option-marks-none:" +
+    ![...document.getElementById("body")
+      .querySelectorAll('[data-k="msg:mdone"] .choice-past')]
+      .some(n => n.classList.contains("chosen")));
+  // A ticked reply arrives joined with "; " - both of its choices are marked.
+  state.businesses[0].agents[0].chat = [askLine,
+    { id: "mreply", who: "you", job: "t0050", text: "Close it; Ask again",
+      when: "2026-09-25T10:01:00" }, later];
+  draw();
+  const many = [...document.getElementById("body")
+    .querySelectorAll('[data-k="msg:mdone"] .choice-past')]
+    .filter(n => n.classList.contains("chosen")).map(n => n.textContent);
+  out.push("a-ticked-reply-marks-every-choice-it-names:" + (many.length === 2 &&
+    many.some(t => t.includes("Close it")) && many.some(t => t.includes("Ask again"))));
+} catch (e) { out.push("a-settled-question-shows-what-was-chosen:threw " + e.message); }
+
+// 16d4. the answer lives on the question, and the job closing leaves only both.
+// Picking an option used to post the option's text back as a message from Dale -
+// the same thing said twice - and it was the only record of the choice, so when the
+// job closed and the buttons went the conversation kept the answer and lost the
+// question. The choice is carried on the question line now.
+try {
+  const ask = { id: "mans", who: "agent", job: "t0080", kind: "ask",
+    text: "The branch is green. What status does its row take?",
+    options: ["Mark it built", "Leave it open", "Tick it, the branch is the work"],
+    answer: "Mark it built", when: "2026-09-26T10:00:00" };
+  const after = { id: "mafter", who: "agent", job: "t0080", kind: "settled",
+    text: "Right — carrying on.", when: "2026-09-26T10:01:00" };
+  const mk = (closed) => { state = { businesses: [{ name: "acme", agents: [{ id: "overseer",
+    name: "Overwatch", job: "watches", operates: "carefully",
+    skills: [], connections: [], grants: [],
+    jobs: [{ id: "t0080", title: "A settled one", status: closed ? "done" : "waiting",
+             ...(closed ? { closed: "2026-09-26T10:02:00" } : {}) }],
+    chat: [ask, after] }] }], workflows: [], capabilities: [], spend: {}, settings: {} };
+    view = "work"; sel = "overseer"; jobsOpen = false; newJobFor = ""; draw();
+    // `:not(.out)` because a row being removed stays in the DOM while it fades -
+    // FADE is 500ms and these checks are collected at 400ms, so the two options
+    // that have just been dropped are still there, on their way out. Counting them
+    // would say the reduction had not happened when it had.
+    return [...document.getElementById("body")
+      .querySelectorAll('[data-k="msg:mans"] .choice-past:not(.out)')]; };
+
+  // Still open: every option shown, the taken one marked, the rest dimmed.
+  let rows = mk(false);
+  out.push("an-answered-question-keeps-all-its-options:" + (rows.length === 3));
+  out.push("the-answer-on-the-line-is-what-is-marked:" + (
+    rows.filter(n => n.classList.contains("chosen")).length === 1 &&
+    rows.find(n => n.classList.contains("chosen"))?.textContent.includes("Mark it built")));
+  out.push("the-marked-answer-does-not-repeat-the-word-chosen:" +
+    !rows.find(n => n.classList.contains("chosen"))?.textContent.includes("chosen"));
+  // The unchosen ones are dimmed as a group, not individually guessed at.
+  out.push("a-settled-question-dims-the-rest:" + !!document.querySelector(
+    '[data-k="msg:mans"] .choices.settled'));
+  // The question itself is still there to read.
+  out.push("the-question-is-still-on-the-page:" + !!document.querySelector(
+    '[data-k="msg:mans"] .msgtext')?.textContent.includes("What status does its row take?"));
+
+  // Closed: the question and the answer, and nothing else.
+  rows = mk(true);
+  out.push("a-closed-job-shows-only-the-answer-taken:" + (rows.length === 1 &&
+    rows[0].classList.contains("chosen") && rows[0].textContent.includes("Mark it built")));
+  out.push("a-closed-job-still-shows-the-question:" + !!document.querySelector(
+    '[data-k="msg:mans"] .msgtext')?.textContent.includes("What status does its row take?"));
+
+  // An unanswered question that is history keeps all of its options - there is no
+  // answer to reduce it to, and hiding them would lose what was asked.
+  const noAns = { ...ask, id: "mnoans", answer: undefined };
+  state.businesses[0].agents[0].chat = [noAns, { ...after, id: "mafter2" }];
+  draw();
+  out.push("an-unanswered-past-question-keeps-its-options:" + ([...document.getElementById("body")
+    .querySelectorAll('[data-k="msg:mnoans"] .choice-past:not(.out)')].length === 3));
+} catch (e) { out.push("the-answer-on-the-line-is-what-is-marked:threw " + e.message); }
+
+// 16e. pick-many is boxes and one Send, not a button each. A button each means
+// the first tap answers and the rest are thrown away, which is the wrong shape
+// for "which of these" and was how it behaved.
+try {
+  state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+    operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t10", title: "A post", status: "waiting on you" }],
+    chat: [{ id: "mmany", who: "agent", job: "t10", kind: "ask",
+             text: "Which of these should I fix?", pick_many: true,
+             options: ["4.2", "4.3", "4.5"], when: "2026-09-12T02:00:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "poster"; jobsOpen = false; newJobFor = ""; draw();
+  const scope = document.getElementById("body").querySelector('[data-k="msg:mmany"]');
+  const boxes = scope.querySelectorAll(".tickrow input[type=checkbox]");
+  const btns = [...scope.querySelectorAll(".btn")].map(x => x.textContent);
+  out.push("pick-many-is-boxes:" + (boxes.length === 3 &&
+    btns.includes("Send") && !btns.includes("Yes, go ahead")));
+} catch (e) { out.push("pick-many-is-boxes:threw " + e.message); }
+
+// 16f. an offer that has been started keeps its title and loses its buttons.
+// The store recorded the press; the viewer was never told, so the card sat
+// there offering to start work that had been running for half an hour.
+try {
+  state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+    operates: "carefully", skills: [], connections: [], grants: [], jobs: [],
+    chat: [{ id: "mpro", who: "agent", kind: "propose", text: "That is the call.",
+             propose: { title: "Fix the findings", brief: "one row at a time",
+                        started: "2026-09-25T11:56:12", job: "t0064" },
+             when: "2026-09-25T11:30:17" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "poster"; jobsOpen = false; newJobFor = ""; draw();
+  const offer = document.getElementById("body").querySelector('[data-k="msg:mpro"] .offer');
+  const said = offer.querySelector(".settled");
+  out.push("started-offer-stops-offering:" + (!!said &&
+    said.textContent.includes("t0064") &&
+    ![...offer.querySelectorAll(".btn")].some(x => x.textContent === "Start it")));
+} catch (e) { out.push("started-offer-stops-offering:threw " + e.message); }
+
+// 16k. the update notice sits in the corner and blocks nothing.
+// The first version was a modal with a backdrop: it took the page over after an
+// update nobody asked for, which is a worse interruption than the silent reload
+// it was meant to explain. Dale: "the update notice comes up in the center of
+// the screen and says nothing useful ... the notification does not take over the
+// page like the popup currently does, the user can still interact with the app".
+try {
+  document.querySelector('[data-k="update"]')?.remove();
+  updateNotice({ from: "b8cafd6", to: "e6fa36d",
+    changes: [
+      { sha: "e6fa36d", text: "Shipping carries the commit",
+        plain: "The notice said it could not tell what changed, and it was right." },
+      { sha: "b8cafd6", text: "Holding a question was a gag" }] });
+
+  const note = document.querySelector('[data-k="update"]');
+  // Scoped to this notice's own window: earlier checks leave their modals in
+  // the page while they fade out, so a bare .modalwrap finds one of theirs.
+  const blocking = !!document.querySelector('.modalwrap[data-k="builddiff"]');
+  const lines = note ? [...note.querySelectorAll(".noticeline")].map(x => x.textContent) : [];
+  const btns = note ? [...note.querySelectorAll(".btn")].map(x => x.textContent) : [];
+  // This harness loads no stylesheet on purpose - it tests behaviour, not
+  // appearance - so "does it take the page over" is asked structurally: a notice
+  // is a plain element on the body, and a window that takes the page over is a
+  // .modalwrap with a backdrop over everything. Where the corner is lives in
+  // style.css.
+  const placed = !!note && note.classList.contains("notice") &&
+    !note.classList.contains("modalwrap") && note.parentElement === document.body;
+  const why = [];
+  if (!note) why.push("no notice");
+  if (blocking) why.push("it opened a window");
+  if (!placed) why.push("not a plain notice on the body");
+  if (note && !note.querySelector(".noticex")) why.push("no X");
+  if (lines.length !== 2) why.push("lines=" + lines.length);
+  // The headline alone is written for somebody who already knows the codebase.
+  // The sentence under it is the one that says whether this matters to you, and
+  // it is the whole reason the notice is worth reading rather than closing.
+  if (!lines[0] || !lines[0].includes("Shipping carries the commit")) {
+    why.push("no headline: " + lines[0]);
+  }
+  if (!lines[0] || !lines[0].includes("could not tell what changed")) {
+    why.push("no plain description: " + lines[0]);
+  }
+  if (!btns.includes("See diff")) why.push("buttons=" + btns.join(","));
+  out.push("update-notice-is-a-corner-notice:" + (why.length ? why.join("; ") : "true"));
+
+  // An update it cannot explain says so, rather than showing an empty box that
+  // reads as nothing having changed.
+  updateNotice({ to: "e6fa36d", why: "This build was made by hand." });
+  const quiet = document.querySelector('[data-k="update"]');
+  out.push("an-unexplainable-update-says-so:" +
+    (!!quiet && quiet.textContent.includes("made by hand") &&
+     ![...quiet.querySelectorAll(".btn")].some(x => x.textContent === "See diff")));
+  quiet?.remove();
+} catch (e) { out.push("update-notice-is-a-corner-notice:threw " + e.message); }
+
+// 16m. an offer to work on a codebase says so before you press it.
+// Pressing Start on work that will edit software must not look the same as
+// pressing it on a blog post, and the card has to carry the codebase and the
+// approval through to job-new or the gate refuses what the card offered.
+try {
+  state = { businesses: [{ name: "acme", agents: [{ id: "overseer", name: "Overwatch",
+    job: "watches", operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [],
+    chat: [{ id: "moffer", who: "agent", kind: "propose",
+             text: "Traced 4.8 to viewersay.go:156. I can fix it.",
+             propose: { title: "Fix 4.8", brief: "record the answer before acting on it",
+                        repo: "knockbot", about: "round4/4.8" },
+             when: "2026-09-25T20:00:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "overseer"; jobsOpen = false; newJobFor = ""; draw();
+  const card = document.getElementById("body").querySelector('[data-k="msg:moffer"] .offer');
+  const said = card ? card.textContent : "";
+
+  let sent = null;
+  const realAct = window.act;
+  try {
+    window.act = (action, id, arg) => { sent = [action, id, JSON.parse(arg || "{}")]; };
+    [...card.querySelectorAll(".btn")].find(b => b.textContent === "Start it")
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  } finally { window.act = realAct; }
+
+  out.push("an-offer-says-it-touches-a-codebase:" +
+    (said.includes("knockbot") && said.includes("round4/4.8") &&
+     said.includes("its own tests") &&
+     !!sent && sent[0] === "job-new" &&
+     sent[2].repo === "knockbot" && sent[2].decides === "round4/4.8"));
+} catch (e) { out.push("an-offer-says-it-touches-a-codebase:threw " + e.message); }
+
+// 16l. Send still works after a redraw.
+// Dale: "pressing the send button does nothing". The draw reuses the old
+// <input>, so a tick survives a redraw - and replaces its handlers with the new
+// card's, which closed over a new and empty Set. Every redraw left the boxes
+// looking ticked with nothing behind them, and Send returned early: no answer,
+// no error, nothing, twice a minute.
+try {
+  const asked = { id: "t0065", title: "Watch", status: "waiting on you",
+                  asking: "Which should I take first?" };
+  const line = { id: "mtick", who: "agent", job: "t0065", kind: "ask",
+                 pick_many: true, text: "Which should I take first?",
+                 options: ["Write the five as exact changes", "Find out why the log is empty"],
+                 when: "2026-09-25T18:39:56" };
+  state = { businesses: [{ name: "acme", agents: [{ id: "overseer", name: "Overwatch",
+    job: "watches", operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [asked], chat: [line] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "overseer"; jobsOpen = false; newJobFor = ""; draw();
+
+  const scope = () => document.getElementById("body").querySelector('[data-k="msg:mtick"]');
+  scope().querySelectorAll("input[type=checkbox]")[0].checked = true;
+
+  // Exactly what the poll does every thirty seconds.
+  draw();
+
+  // The tick is still on screen...
+  const stillTicked = [...scope().querySelectorAll("input[type=checkbox]")]
+    .some(b => b.checked);
+  // ...and Send has to act on it.
+  let sent = null;
+  const realAct = window.act;
+  try {
+    window.act = (action, id, arg) => { sent = [action, id, arg]; return { ok: true }; };
+    // A real click, so the handler is given the element that was actually
+    // pressed - which after a redraw is the old one, in the page.
+    [...scope().querySelectorAll(".btn")].find(b => b.textContent === "Send")
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  } finally { window.act = realAct; }
+
+  const bad = [];
+  if (!stillTicked) bad.push("tick lost on redraw");
+  if (!sent) bad.push("Send did nothing");
+  else if (sent[0] !== "answer") bad.push("action=" + sent[0]);
+  else if (sent[1] !== "t0065") bad.push("job=" + sent[1]);
+  else if (sent[2] !== "Write the five as exact changes") bad.push("answer=" + sent[2]);
+  out.push("send-works-after-a-redraw:" + (bad.length ? bad.join("; ") : "true"));
+} catch (e) { out.push("send-works-after-a-redraw:threw " + e.message); }
+
+// 16i. a job whose question is HELD must not be given yes-or-no buttons.
+// t0065 on 2026-09-25: it wrote a real question with five options at 17:43, the
+// question was held behind three left unanswered that morning, and the job read
+// "waiting on you" with nothing in the thread asking anything. The fallback then
+// fired on its last progress line, so a status update arrived with "Yes, go
+// ahead / No, stop it" under it - answering a question nobody had been asked.
+try {
+  state = { businesses: [{ name: "acme", agents: [{ id: "overseer", name: "Overwatch",
+    job: "watches", operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t0065", title: "Watch the harness", status: "waiting on you",
+             asking: "Which should I take first?", held: true }],
+    chat: [{ id: "mheld", who: "agent", job: "t0065", kind: "progress",
+             text: "Two new harness faults filed.", when: "2026-09-25T17:43:43" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "overseer"; jobsOpen = false; newJobFor = ""; draw();
+  const mine = [...document.getElementById("body")
+    .querySelectorAll('[data-k="msg:mheld"] .btn')].map(x => x.textContent);
+  out.push("a-held-question-gets-no-fake-buttons:" +
+    (!mine.includes("Yes, go ahead") && !mine.includes("No, stop it")));
+} catch (e) { out.push("a-held-question-gets-no-fake-buttons:threw " + e.message); }
+
+// 16j. and a question that HAS been put still gets them, or the commonest
+// answer of all stops working.
+try {
+  state = { businesses: [{ name: "acme", agents: [{ id: "overseer", name: "Overwatch",
+    job: "watches", operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t0066", title: "Watch", status: "waiting on you",
+             asking: "Publish it now?" }],
+    chat: [{ id: "mput", who: "agent", job: "t0066", kind: "ask",
+             text: "Publish it now?", when: "2026-09-25T18:00:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "overseer"; jobsOpen = false; newJobFor = ""; draw();
+  const mine = [...document.getElementById("body")
+    .querySelectorAll('[data-k="msg:mput"] .btn')].map(x => x.textContent);
+  out.push("a-real-question-still-gets-them:" + mine.includes("Yes, go ahead"));
+} catch (e) { out.push("a-real-question-still-gets-them:threw " + e.message); }
+
+// 16k. ...and a question whose answer is WORDS gets somewhere to type them.
+// t0139 on 2026-10-06: Gladys asked what Vela does about a food truck booking
+// for 120 guests, said in as many words "reply here with the answer in your own
+// words", and the desk drew "Yes, go ahead" and "No, stop it" under it. Neither
+// is an answer to that question, and there was no other way to give one short
+// of `knockbot answer` at a command line.
+try {
+  state = { businesses: [{ name: "vela", agents: [{ id: "gladys", name: "Gladys",
+    job: "answers visitors", operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t0139", title: "Visitor questions", status: "waiting on you",
+             asking: "What do we do about a booking for 120 guests?" }],
+    chat: [{ id: "mwords", who: "agent", job: "t0139", kind: "ask",
+             text: "What do we do about a booking for 120 guests?",
+             when: "2026-10-06T09:00:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "gladys"; jobsOpen = false; newJobFor = ""; draw();
+  const scope = () => document.getElementById("body").querySelector('[data-k="msg:mwords"]');
+  const box = scope().querySelector('[data-k="reply:t0139"] textarea');
+  const bad = [];
+  if (!box) bad.push("no box to type an answer into");
+  else {
+    box.value = "We take bookings over 50 by phone, call 555 010 0199.";
+    // A redraw between typing and sending, because one happens every few
+    // seconds and the first version of the composer lost everything to it.
+    draw();
+    const live = scope().querySelector('[data-k="reply:t0139"] textarea');
+    if (!live || !live.value) bad.push("the half-typed answer was wiped by a redraw");
+    let sent = null;
+    const realAct = window.act;
+    try {
+      window.act = (action, id, arg) => { sent = [action, id, arg]; return { ok: true }; };
+      [...scope().querySelectorAll(".btn")].find(b => b.textContent === "Send reply")
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    } finally { window.act = realAct; }
+    if (!sent) bad.push("Send reply did nothing");
+    else if (sent[0] !== "answer") bad.push("action=" + sent[0]);
+    else if (sent[1] !== "t0139") bad.push("job=" + sent[1]);
+    else if (!/555 010 0199/.test(sent[2])) bad.push("answer=" + sent[2]);
+  }
+  out.push("an-ask-that-wants-words-gets-a-box:" + (bad.length ? bad.join("; ") : "true"));
+} catch (e) { out.push("an-ask-that-wants-words-gets-a-box:threw " + e.message); }
+
+// 16m. an ask that says its answer is WORDS gets the box and no yes-or-no pair.
+// Dale, 2026-10-06: "drop the Yes and No buttons, we only need the send reply
+// button." The flag comes off the step the agent wrote, because the absence of
+// options cannot tell "what do we do about 120 guests" from "Publish it now?".
+try {
+  state = { businesses: [{ name: "vela", agents: [{ id: "gladys", name: "Gladys",
+    job: "answers visitors", operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t0141", title: "Visitor questions", status: "waiting on you",
+             asking: "What do we do about a booking for 120 guests?",
+             wants_words: true }],
+    chat: [{ id: "mww", who: "agent", job: "t0141", kind: "ask",
+             text: "What do we do about a booking for 120 guests?",
+             when: "2026-10-06T10:00:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "gladys"; jobsOpen = false; newJobFor = ""; draw();
+  const el = document.getElementById("body").querySelector('[data-k="msg:mww"]');
+  const labels = [...el.querySelectorAll(".btn")].map(x => x.textContent);
+  const bad = [];
+  if (!el.querySelector('[data-k="reply:t0141"] textarea')) bad.push("no box");
+  if (labels.includes("Yes, go ahead")) bad.push("still offered Yes");
+  if (labels.includes("No, stop it")) bad.push("still offered No");
+  if (!labels.includes("Send reply")) bad.push("no Send reply");
+  out.push("an-ask-that-wants-words-gets-no-yes-or-no:" +
+    (bad.length ? bad.join("; ") : "true"));
+} catch (e) { out.push("an-ask-that-wants-words-gets-no-yes-or-no:threw " + e.message); }
+
+// 16n. and a question that says nothing keeps exactly the old behaviour, or
+// this trades one gap for another. "Publish it now?" is a real question with no
+// options and one tap is the whole answer to it.
+try {
+  state = { businesses: [{ name: "acme", agents: [{ id: "overseer", name: "Overwatch",
+    job: "watches", operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t0142", title: "Watch", status: "waiting on you",
+             asking: "Publish it now?" }],
+    chat: [{ id: "mpub", who: "agent", job: "t0142", kind: "ask",
+             text: "Publish it now?", when: "2026-10-06T10:05:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "overseer"; jobsOpen = false; newJobFor = ""; draw();
+  const el = document.getElementById("body").querySelector('[data-k="msg:mpub"]');
+  const labels = [...el.querySelectorAll(".btn")].map(x => x.textContent);
+  out.push("a-silent-ask-still-gets-yes-or-no:" +
+    (labels.includes("Yes, go ahead") && labels.includes("No, stop it")
+     && !!el.querySelector('[data-k="reply:t0142"] textarea')));
+} catch (e) { out.push("a-silent-ask-still-gets-yes-or-no:threw " + e.message); }
+
+// 16l. and a question that DOES list its answers does not get one. The options
+// are the answers there; a free box beside them invites a reply that matches
+// none of them, which is recorded as a refusal (see the numbered-label bug).
+try {
+  state = { businesses: [{ name: "vela", agents: [{ id: "gladys", name: "Gladys",
+    job: "answers visitors", operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t0140", title: "Which first", status: "waiting on you",
+             asking: "Which first?", options: ["the booking", "the ad"] }],
+    chat: [{ id: "mopts", who: "agent", job: "t0140", kind: "ask",
+             text: "Which first?", options: ["the booking", "the ad"],
+             when: "2026-10-06T09:05:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "gladys"; jobsOpen = false; newJobFor = ""; draw();
+  const el = document.getElementById("body").querySelector('[data-k="msg:mopts"]');
+  const labels = [...el.querySelectorAll(".btn")].map(x => x.textContent);
+  out.push("a-question-with-options-gets-no-box:" +
+    (el.querySelector(".replybox") ? "a box was drawn beside the options"
+      : labels.some(t => /the booking/.test(t)) ? "true"
+      : "the options were not drawn either: " + labels.join("/")));
+} catch (e) { out.push("a-question-with-options-gets-no-box:threw " + e.message); }
+
+// 16g. a service update must not cost you your place.
+// The viewer reloads itself when the binary changes - it has to, or yesterday's
+// app runs against today's state. It did that with a bare location.reload(),
+// which threw away which agent was open, which job was being read, the scroll
+// position, and whatever was half typed into the box. Being dropped at the top
+// of somebody else's conversation mid-sentence reads as a crash, and it
+// happened every single time the service was updated.
+try {
+  state = { businesses: [{ name: "acme", agents: [
+    { id: "poster", name: "Poster", job: "writes", operates: "carefully",
+      skills: [], connections: [], grants: [], jobs: [], chat: [] },
+    { id: "ledger", name: "Ledger", job: "chases", operates: "carefully",
+      skills: [], connections: [], grants: [], jobs: [], chat: [] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "poster"; jobsOpen = false; newJobFor = ""; draw();
+
+  // Half a message typed, reading the second agent, side panel open.
+  sel = "ledger"; selJob = "t7"; sideOpen = true;
+  const box = document.querySelector("#composer textarea");
+  if (box) box.value = "half a sentence I have not sent";
+  keepMyPlace("newbuild");
+
+  // The reload: everything the page held is gone.
+  sel = "poster"; selJob = null; sideOpen = false;
+  if (box) box.value = "";
+  load.build = "newbuild";
+  takeMyPlaceBack();
+
+  const back = document.querySelector("#composer textarea");
+  out.push("an-update-does-not-cost-you-your-place:" +
+    (sel === "ledger" && selJob === "t7" && sideOpen === true &&
+     !!back && back.value === "half a sentence I have not sent"));
+} catch (e) { out.push("an-update-does-not-cost-you-your-place:threw " + e.message); }
+
+// 16h. and a browser with storage switched off still reloads. Being put back
+// where you were is worth having and not worth failing over.
+try {
+  const real = window.sessionStorage;
+  Object.defineProperty(window, "sessionStorage", {
+    configurable: true,
+    get() { throw new Error("storage is disabled"); },
+  });
+  let threw = false;
+  try { keepMyPlace("x"); takeMyPlaceBack(); } catch { threw = true; }
+  Object.defineProperty(window, "sessionStorage", { configurable: true, value: real });
+  out.push("no-storage-still-reloads:" + !threw);
+} catch (e) { out.push("no-storage-still-reloads:threw " + e.message); }
+
+// 17b. an agent that replies must say so in the rail.
+// Sentry answered and the rail looked exactly the same: "i had no clue there was
+// a reply waiting other than a telegram notification". The badge counted questions
+// only, so a plain reply - the commonest thing an agent does - had no sign at all.
+try {
+  localStorage.removeItem("knockbot:seen");
+  const lines = n => Array.from({ length: n }, (_, i) =>
+    ({ id: "L" + i, who: i % 2 ? "agent" : "you", text: "x", when: "2026-09-25T22:00:0" + i }));
+  const build = chat => {
+    state = { businesses: [{ name: "acme", agents: [{ id: "sentry", name: "Sentry",
+      job: "watches", operates: "carefully", skills: [], connections: [], grants: [],
+      jobs: [], chat }] }], workflows: [], capabilities: [], spend: {}, settings: {} };
+    view = "work"; sel = null; draw();
+  };
+
+  // Never opened is not unread - it is unvisited, and badging every agent on a
+  // first run says nothing.
+  build(lines(4));
+  const first = document.querySelector('[data-k="agent:sentry"]');
+  const quietAtFirst = !first.querySelector(".badge.new");
+
+  // Open it: that is reading it, on the very same draw. drawRail() runs before
+  // drawWork(), so relying on the mark written during the chat draw left the
+  // count sitting at (1) while Dale was reading the message it counted.
+  build(lines(4).concat([{ id: "N9", who: "agent", text: "new", when: "2026-09-25T22:05:00" }]));
+  sel = "sentry"; draw();
+  const afterReading = !document.querySelector('[data-k="agent:sentry"] .badge.new');
+
+  // Two more from the agent while looking elsewhere. A superset of what was on
+  // screen, because that is what a conversation is - the first version of this
+  // check replaced the history instead of adding to it, so the mark pointed at a
+  // line that no longer existed and the count came back zero.
+  const more = lines(4).concat([
+    { id: "N9", who: "agent", text: "new", when: "2026-09-25T22:05:00" },
+    { id: "N1", who: "agent", text: "clean, and the app is filtering for me", when: "2026-09-25T22:06:00" },
+    { id: "N2", who: "agent", text: "rewrote the roster", when: "2026-09-25T22:07:00" }]);
+  build(more);                       // sel = null, so nothing is on screen
+  const row = document.querySelector('[data-k="agent:sentry"]');
+  const badge = row.querySelector(".badge.new");
+
+  const w = [];
+  if (!quietAtFirst) w.push("badged an agent never opened");
+  if (!afterReading) w.push("still unread after being read");
+  if (!badge) w.push("no badge after two replies");
+  else if (badge.textContent !== "2") w.push("counted " + badge.textContent);
+  if (!row.classList.contains("unread")) w.push("row not marked");
+  out.push("a-reply-shows-in-the-rail:" + (w.length ? w.join("; ") : "true"));
+
+  // And a conversation that has rolled past what you saw still says something.
+  // Returning zero there means the longer you stay away, the less it tells you.
+  localStorage.setItem("knockbot:seen", JSON.stringify({ sentry: "GONE" }));
+  build(more);
+  const rolled = document.querySelector('[data-k="agent:sentry"] .badge.new');
+  // Five: the two agent lines in the opening four, plus the three added.
+  out.push("a-rolled-conversation-still-counts:" +
+    (rolled ? (rolled.textContent === "5" ? "true" : "counted " + rolled.textContent)
+            : "no badge at all"));
+  localStorage.removeItem("knockbot:seen");
+} catch (e) { out.push("a-reply-shows-in-the-rail:threw " + e.message); }
+
+// 17b2. an agent saying it has started is not news. Dale, 2026-10-07: "no
+// message notification for the Thinking status messages" - "On it", "Right -
+// carrying on", a progress card moving - badged the rail for every step of a job
+// he had just answered.
+try {
+  localStorage.setItem("knockbot:seen", JSON.stringify({ sentry: "L1" }));
+  const chat = [{ id: "L1", who: "agent", text: "a", when: "2026-09-25T22:00:00" },
+    { id: "L2", who: "you", text: "go", when: "2026-09-25T22:01:00" },
+    { id: "L3", who: "agent", kind: "settled", text: "Right - carrying on", when: "2026-09-25T22:01:01" },
+    { id: "L4", who: "agent", kind: "taken", text: "On it", when: "2026-09-25T22:01:02" },
+    { id: "L5", who: "agent", kind: "progress", text: "Drafted it", when: "2026-09-25T22:01:03" }];
+  const build = c => {
+    state = { businesses: [{ name: "acme", agents: [{ id: "sentry", name: "Sentry",
+      job: "watches", operates: "carefully", skills: [], connections: [], grants: [],
+      jobs: [], chat: c }] }], workflows: [], capabilities: [], spend: {}, settings: {} };
+    view = "work"; sel = null; draw();
+  };
+  build(chat);
+  // :not(.out) - a badge on its way out from the check before is still in the
+  // DOM for its exit animation, and is not a badge being shown.
+  const quiet = !document.querySelector('[data-k="agent:sentry"] .badge.new:not(.out)');
+  build(chat.concat([{ id: "L6", who: "agent", text: "done, here it is", when: "2026-09-25T22:02:00" }]));
+  const b = document.querySelector('[data-k="agent:sentry"] .badge.new:not(.out)');
+  out.push("interim-lines-are-not-unread:" + (!quiet ? "badged an interim line"
+    : !b ? "no badge for a real reply" : b.textContent === "1" ? "true" : "counted " + b.textContent));
+  localStorage.removeItem("knockbot:seen");
+} catch (e) { out.push("interim-lines-are-not-unread:threw " + e.message); }
+
+// 17c. and a question still outranks it: a count of unread replies where an
+// answer is owed would hide the thing that actually needs you.
+try {
+  localStorage.setItem("knockbot:seen", JSON.stringify({ sentry: "L1" }));
+  state = { businesses: [{ name: "acme", agents: [{ id: "sentry", name: "Sentry",
+    job: "watches", operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t1", title: "w", status: "waiting on you", asking: "which?" }],
+    chat: [{ id: "L1", who: "agent", text: "a", when: "2026-09-25T22:00:00" },
+           { id: "L2", who: "agent", text: "b", when: "2026-09-25T22:01:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = null; draw();
+  const b = document.querySelector('[data-k="agent:sentry"] .badge:not(.out)');
+  out.push("a-question-outranks-an-unread-reply:" +
+    (!!b && b.textContent === "1" && !b.classList.contains("new")));
+  localStorage.removeItem("knockbot:seen");
+} catch (e) { out.push("a-question-outranks-an-unread-reply:threw " + e.message); }
+
+// 18. the agent header says which state it is in, and the desk is a place.
+// Dale: "Make Pause an actual pause icon and change it to a play icon once
+// paused to let the user know what state it is in. make Desk a folder icon ...
+// and instead of a dropdown it opens a side panel like the individual jobs show
+// their details." The old buttons read "Pause" while running and "Resume" while
+// paused - the same fact written as the thing you would do next, so nothing on
+// screen said which it was until you read the verb.
+try {
+  const agent = { id: "poster", name: "Poster", job: "writes", operates: "carefully",
+                  skills: [], connections: [], grants: [], jobs: [], chat: [], routines: [] };
+  const draw2 = paused => {
+    state = { businesses: [{ name: "acme", agents: [{ ...agent, paused }] }],
+      workflows: [], capabilities: [], spend: {}, settings: {} };
+    // The work view is where the agent header lives.
+    view = "work"; sel = "poster"; jobsOpen = false; routinesOpen = false;
+    sideOpen = false; sideView = "job"; draw();
+  };
+
+  // Asserted on shape and label, not on the SVG source: innerHTML comes back
+  // normalised, so comparing it against the string we wrote tests the browser's
+  // formatting rather than the button.
+  const sw = () => [...document.getElementById("headbtns").querySelectorAll(".btn.icon")]
+    .find(b => /pause|resume/i.test(b.getAttribute("aria-label") || ""));
+
+  draw2(false);
+  const on = sw();
+  const onBars = on ? on.querySelectorAll("svg rect").length : 0;
+  const onWedge = on ? on.querySelectorAll("svg path").length : 0;
+  const onSays = on ? on.getAttribute("aria-label") : "";
+
+  draw2(true);
+  const off = sw();
+  const offBars = off ? off.querySelectorAll("svg rect").length : 0;
+  const offWedge = off ? off.querySelectorAll("svg path").length : 0;
+  const offSays = off ? off.getAttribute("aria-label") : "";
+
+  const w = [];
+  if (!on || !off) w.push("no switch in the header");
+  // Running: two bars, no wedge. Paused: a wedge, no bars.
+  if (onBars !== 2 || onWedge !== 0) w.push(`running drew ${onBars} bars, ${onWedge} paths`);
+  if (offWedge !== 1 || offBars !== 0) w.push(`paused drew ${offBars} bars, ${offWedge} paths`);
+  // And it says which state it is in, not only what pressing it would do.
+  if (!/^Running/.test(onSays)) w.push("running says: " + onSays);
+  if (!/^Paused/.test(offSays)) w.push("paused says: " + offSays);
+  if (off && !off.classList.contains("paused")) w.push("paused not marked");
+  out.push("the-switch-shows-its-state:" + (w.length ? w.join("; ") : "true"));
+} catch (e) { out.push("the-switch-shows-its-state:threw " + e.message); }
+
+// 18b. the desk opens the side panel, and is not a dropdown. A dropdown closes
+// the moment you look away from it; a folder is a place you work in.
+try {
+  const desk = document.getElementById("deskbtn");
+  desk.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  const panel = document.getElementById("sidebody");
+  const opened = sideOpen && sideView === "desk" && deskAgent === "poster";
+  const noDropdown = !document.querySelector('[data-k="deskpop"]');
+  const offers = [...panel.querySelectorAll(".btn")].map(b => b.textContent);
+  const d = [];
+  if (!opened) d.push(`not opened (sideOpen=${sideOpen} view=${sideView} who=${deskAgent})`);
+  if (!noDropdown) d.push("a dropdown appeared");
+  if (!document.getElementById("sidetitle").textContent.includes("desk")) {
+    d.push("title=" + document.getElementById("sidetitle").textContent);
+  }
+  if (!offers.includes("Add files…")) d.push("no picker: " + offers.join(","));
+  if (!offers.includes("New file")) d.push("no editor");
+  if (!panel.querySelector('input[type="file"]')) d.push("no file input");
+  out.push("the-desk-is-a-panel-not-a-dropdown:" + (d.length ? d.join("; ") : "true"));
+} catch (e) { out.push("the-desk-is-a-panel-not-a-dropdown:threw " + e.message); }
+
+// 18c. a note typed onto a desk survives an em dash. btoa throws on anything
+// outside Latin-1, and this codebase writes them in every other sentence.
+try {
+  const round = atob(utf8base64("keep it short — and no em dashes, he said"));
+  const back = new TextDecoder().decode(
+    Uint8Array.from(round, c => c.charCodeAt(0)));
+  out.push("a-typed-note-survives-its-punctuation:" +
+    (back === "keep it short — and no em dashes, he said"));
+} catch (e) { out.push("a-typed-note-survives-its-punctuation:threw " + e.message); }
+
+// 17. a markdown file reads as a document, and JSON comes back coloured.
+try {
+  const md = renderFile("draft.md", "# Title\n\nSome **bold** text.\n\n- one\n- two\n");
+  const js = renderFile("draft.meta.json", '{"slug": "a-post", "published": true, "n": 3}');
+  out.push("pretty-files:" + (md.kind === "prose" && md.html.includes("<h1>") &&
+    md.html.includes("<strong>bold</strong>") && md.html.includes("<li>one</li>") &&
+    js.html.includes('class="c-key"') && js.html.includes('class="c-lit"')));
+} catch (e) { out.push("pretty-files:threw " + e.message); }
+
+// 18. a closed job reads as closed, not as whatever it was doing when it stopped
+try {
+  out.push("closed-reads-closed:" +
+    (stateOf({ status: "waiting on you", closed: "2026-09-12T02:00:00" }) === "closed" &&
+     stateOf({ status: "running" }) === "running"));
+} catch (e) { out.push("closed-reads-closed:threw " + e.message); }
+
+// 19. a link stops at the sentence's punctuation, not after it
+try {
+  const found = "live at https://boxwood.example/blog/a-post, and the vault is updated."
+    .match(LINK);
+  out.push("link-stops-clean:" + (found[0] === "https://boxwood.example/blog/a-post"));
+} catch (e) { out.push("link-stops-clean:threw " + e.message); }
+
+// 20. a conversation opens at its newest message, and stays there as messages
+// arrive - reading a thread from the top is reading it backwards.
+try {
+  const many = [];
+  for (let i = 1; i <= 40; i++) {
+    many.push({ id: "m" + i, who: i % 2 ? "you" : "agent",
+      text: "message number " + i, when: "2026-09-12T01:00:00" });
+  }
+  state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+    operates: "carefully", skills: [], connections: [], grants: [], jobs: [], chat: many }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  const pane = document.getElementById("body");
+  pane.style.height = "300px"; pane.style.overflowY = "auto";
+  view = "work"; sel = "poster"; lastChatFor = ""; newJobFor = ""; jobsOpen = false;
+  draw();
+  const bottomAfterOpen = pane.scrollHeight - pane.scrollTop - pane.clientHeight;
+  many.push({ id: "m41", who: "agent", text: "and one more", when: "2026-09-12T01:01:00" });
+  draw();
+  const bottomAfterNew = pane.scrollHeight - pane.scrollTop - pane.clientHeight;
+  out.push("chat-opens-at-newest:" + (bottomAfterOpen < 5 && bottomAfterNew < 5) +
+    " (" + Math.round(bottomAfterOpen) + "/" + Math.round(bottomAfterNew) + ")");
+} catch (e) { out.push("chat-opens-at-newest:threw " + e.message); }
+
+// 21. an approval shows what it is approving: the draft itself, then yes or no.
+try {
+  state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+    operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t8", title: "A post", status: "waiting on you", gate_step: "publish",
+             files: ["draft.md", "draft.meta.json"] }],
+    chat: [{ id: "m1", who: "agent", job: "t8", kind: "gate", files: ["draft.md", "draft.meta.json"],
+             text: "Publish this to boxwood.example?", when: "2026-09-12T02:00:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "poster"; jobsOpen = false; newJobFor = ""; lastChatFor = ""; draw();
+  const b = document.getElementById("body");
+  const labels = [...b.querySelectorAll(".btn")].map(x => x.textContent);
+  out.push("gate-shows-the-draft:" + (!!b.querySelector(".draft") &&
+    labels.includes("Yes, go ahead") && labels.includes("Changes first") &&
+    labels.includes("No, hold it") && b.querySelectorAll(".chip").length === 1));
+} catch (e) { out.push("gate-shows-the-draft:threw " + e.message); }
+
+// 22. hard-wrapped prose is one paragraph, not one per line, and tables render
+try {
+  const html = renderFile("draft.md",
+    "A paragraph that was\nhard wrapped across\nthree lines.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n").html;
+  out.push("wrapped-prose-joins:" + (html.includes("<p>A paragraph that was hard wrapped across three lines.</p>") &&
+    html.includes("<th>A</th>") && html.includes("<td>2</td>")));
+} catch (e) { out.push("wrapped-prose-joins:threw " + e.message); }
+
+// 23. one job, one set of controls, on the newest word about it - not under
+// every message in the thread.
+try {
+  const gate = { id: "t9", title: "A post", status: "waiting on you", gate_step: "publish", files: ["draft.md"] };
+  state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+    operates: "carefully", skills: [], connections: [], grants: [], jobs: [gate],
+    chat: [
+      { id: "m1", who: "agent", job: "t9", kind: "taken", text: "On it.", when: "2026-09-12T01:00:00" },
+      { id: "m2", who: "agent", job: "t9", kind: "step", text: "Drafted it.", when: "2026-09-12T01:01:00" },
+      { id: "m3", who: "agent", job: "t9", kind: "gate", files: ["draft.md"],
+        text: "Publish it?", when: "2026-09-12T01:02:00" }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  // Start from an empty pane: leftovers from an earlier check are still on
+  // their way out (they fade for half a second) and would be counted.
+  document.getElementById("body").innerHTML = "";
+  view = "work"; sel = "poster"; jobsOpen = false; newJobFor = ""; changing = ""; lastChatFor = ""; draw();
+  const b = document.getElementById("body");
+  const yes = [...b.querySelectorAll(".btn")].filter(x => x.textContent === "Yes, go ahead").length;
+  const pills = b.querySelectorAll(".pill").length;
+  out.push("controls-once:" + (yes === 1 && pills <= 2) + " (yes=" + yes + " pills=" + pills + ")");
+} catch (e) { out.push("controls-once:threw " + e.message); }
+
+// 24. one card for a job's progress: the plan, where it has got to, and the
+// latest word - not a message per step all saying much the same thing.
+try {
+  document.getElementById("body").innerHTML = "";
+  state = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "writes",
+    operates: "carefully", skills: [], connections: [], grants: [],
+    jobs: [{ id: "t5", title: "A post", status: "running", step: "publish" }],
+    chat: [{ id: "m1", who: "agent", job: "t5", kind: "progress",
+      text: "Published it; vault next.", when: "2026-09-12T01:00:00",
+      progress: [
+        { id: "shortlist", label: "shortlist", state: "done" },
+        { id: "draft", label: "draft", state: "done" },
+        { id: "publish", label: "publish ·", state: "doing" },
+        { id: "record", label: "record", state: "waiting" }] }] }] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "poster"; jobsOpen = false; newJobFor = ""; lastChatFor = ""; draw();
+  const b = document.getElementById("body");
+  out.push("progress-card:" + (b.querySelectorAll(".msg").length === 1 &&
+    b.querySelectorAll(".stage").length === 4 &&
+    b.querySelectorAll(".stage.s-done").length === 2 &&
+    !!b.querySelector(".stage.s-doing .d-running")));
+} catch (e) { out.push("progress-card:threw " + e.message); }
+
+// 25. a chosen look beats the derived one, and a gate shows the work rather
+// than the brief you wrote.
+try {
+  const derived = icon("poster", 24);
+  const chosen = icon("poster", 24, { colour: "#35c48f", shape: 2, eyes: 3 });
+  out.push("look-can-be-chosen:" + (derived !== chosen && chosen.includes("#35c48f")));
+  out.push("gate-shows-the-work:" + (pickTheWork(["BRIEF.md", "draft.md", "draft.meta.json"]) === "draft.md" &&
+    pickTheWork(["BRIEF.md"]) === "BRIEF.md"));
+} catch (e) { out.push("look-can-be-chosen:threw " + e.message); }
+
+// 52. hands work to: only with the skill; colleagues from the same business
+// only; the start-or-offer choice and the daily cap are on the card
+try {
+  state = { businesses: [{ name: "bb", label: "Boxwood", agents: [
+      { id: "watcher", name: "Watcher", project: "bb", biz: "Boxwood", grants: ["hand-off"],
+        handoff: { to: ["writer"], start: false, max: 10 }, jobs: [], chat: [], routines: [] },
+      { id: "writer", name: "Writer", project: "bb", biz: "Boxwood", grants: [], jobs: [], chat: [], routines: [] }] },
+    { name: "vela", label: "Vela", agents: [
+      { id: "stranger", name: "Stranger", project: "vela", biz: "Vela", grants: [], jobs: [], chat: [], routines: [] }] }],
+    capabilities: [], workflows: [], spend: {}, settings: {} };
+  const card = handoffCard(agents().find(x => x.id === "watcher"));
+  const names = [...card.querySelectorAll('[data-k="handto"] .chip')].map(c => c.textContent.trim());
+  const writerOn = [...card.querySelectorAll('[data-k="handto"] .chip.on')].some(c => c.textContent.includes("Writer"));
+  const text = card.textContent;
+  out.push("handoff-card:" + (names.length === 1 && names[0].includes("Writer") && writerOn &&
+    text.includes("Offer it to me first") && text.includes("Start it straight away") && text.includes("At most")) +
+    " " + JSON.stringify(names));
+} catch (e) { out.push("handoff-card:threw " + e.message); }
+
+// 53. a folder card is browsable - folders first and steppable into, a trail
+// back out - opens in the file manager only at the machine itself, and does not
+// set up watches: watching is a routine's job, not a folder's
+try {
+  folders.clear(); folderAt.clear();
+  // In the order the service sends them: folders first.
+  folders.set("biz:bb|", { loading: false, root: "/x/shared", path: "/x/shared", files: [
+    { name: "notes", size: 0, when: "2026-09-16T09:00:00", dir: true },
+    { name: "prices.csv", size: 2048, when: "2026-09-16T10:00:00" }] });
+  const labels = card => [...card.querySelectorAll(".btn")].map(b => b.textContent);
+
+  state = { ...state, local: true };
+  const here = folderCard("biz:bb", "The business's folder", "blurb");
+  const rows = [...here.querySelectorAll(".filerow")];
+  const atDesk = labels(here);
+  state = { ...state, local: false };
+  const away = labels(folderCard("biz:bb", "The business's folder", "blurb"));
+
+  folderAt.set("biz:bb", "notes");
+  folders.set("biz:bb|notes", { loading: false, files: [] });
+  const crumbs = [...folderCard("biz:bb", "The business's folder", "blurb").querySelectorAll(".crumb")].map(c => c.textContent);
+  folderAt.clear(); folders.clear();
+
+  out.push("folder-card:" + (rows.length === 2 && rows[0].classList.contains("isdir") &&
+    atDesk.includes("Open in Files") && !away.includes("Open in Files") &&
+    atDesk.includes("New folder") && !atDesk.some(t => t.startsWith("Watch")) &&
+    crumbs.length === 2 && crumbs[1] === "notes") + " " + JSON.stringify({ atDesk, away, crumbs }));
+} catch (e) { out.push("folder-card:threw " + e.message); }
+
+// 54. handoffs can be set to no limit, and the card says what that means
+try {
+  state = { businesses: [{ name: "bb", label: "Boxwood", agents: [
+      { id: "orch", name: "Orchestrator", project: "bb", biz: "Boxwood", grants: ["hand-off"],
+        handoff: { to: ["w"], start: true, max: -1 }, jobs: [], chat: [], routines: [] },
+      { id: "w", name: "W", project: "bb", biz: "Boxwood", grants: [], jobs: [], chat: [], routines: [] }] }],
+    capabilities: [], workflows: [], spend: {}, settings: {} };
+  const hc = handoffCard(agents().find(x => x.id === "orch"));
+  out.push("handoff-no-limit:" + (hc.textContent.includes("No limit") && hc.textContent.includes("nothing stops a loop but you")));
+} catch (e) { out.push("handoff-no-limit:threw " + e.message); }
+
+// 55. a business: its face can be a logo, letters, or its own mark; the list
+// card shows the numbers and who works there; empty details are never shown,
+// and an agent's page carries only what was filled in
+try {
+  const logo = bizIcon({ name: "bb", look: { kind: "logo", logo: "/api/logo/bb?v=x" } }, 40);
+  const mono = bizIcon({ name: "bb", look: { kind: "monogram", letters: "BB", colour: "#35c48f" } }, 40);
+  const mark = bizIcon({ name: "bb" }, 40);
+  const faces = logo.includes("<img") && logo.includes("/api/logo/bb") &&
+    mono.includes(">BB<") && mono.includes("#35c48f") && !mark.includes("<img") && !mark.includes(">BB<");
+
+  const agent = { id: "poster", name: "Poster", job: "writes", project: "bb", biz: "Boxwood", grants: [],
+    jobs: [{ id: "t1", title: "A post", status: "waiting on you" }, { id: "t2", title: "Old", status: "done", closed: "x" }],
+    chat: [], routines: [{ id: "r1" }], spent_week: 1.5 };
+  const b = { name: "bb", label: "Boxwood", agents: [agent], routines: 1,
+    profile: { about: "A blog about real work.", website: "https://boxwood.example" } };
+  state = { businesses: [b], capabilities: [], workflows: [], spend: {}, settings: {}, local: true };
+  const card = bizCard(b);
+  const t = card.textContent;
+  const labels = [...card.querySelectorAll(".btn")].map(x => x.textContent);
+  const listOk = t.includes("A blog about real work.") && t.includes("1 open job") && t.includes("1 waiting on you") &&
+    t.includes("1 routine") && !!card.querySelector(".bizface-agent") &&
+    labels.includes("Answer Poster") && labels.includes("New agent") && labels.includes("Edit details") &&
+    labels.includes("Open in Files");
+
+  editingAbout = "";
+  const about = aboutCard(b);
+  const aboutOk = about.textContent.includes("What it is") && about.textContent.includes("Website") &&
+    !about.textContent.includes("Who it is for");
+  editingAbout = "bb";
+  const form = aboutCard(b);
+  const formOk = form.querySelectorAll("textarea, input").length === ABOUT_FIELDS.length;
+  editingAbout = "";
+
+  const empty = aboutCard({ name: "x", label: "X", agents: [] });
+  const emptyOk = empty.textContent.includes("Nothing described yet");
+
+  const help = sharedFolderHelp(b);
+  const helpOk = ["What it is for", "Who can use it", "How it is used", "Acting on changes"].every(h => help.includes(h));
+  out.push("business-profile:" + (faces && listOk && aboutOk && formOk && emptyOk && helpOk) +
+    " " + JSON.stringify({ faces, listOk, aboutOk, formOk, emptyOk, labels }));
+} catch (e) { out.push("business-profile:threw " + e.message); }
+
+// 56. the workflow rail: one dot per step, in order, coloured by the kind of
+// stop, with a legend - not a row of identical grey marks
+try {
+  const w = { id: "wp", name: "Weekly post", steps: 7, gates: 2, plan: [
+    { id: "a" }, { id: "b", kind: "asks" }, { id: "c", kind: "loop" }, { id: "d", kind: "gate" },
+    { id: "e", kind: "report" }, { id: "f" }, { id: "g" }] };
+  const html = stepDots(w);
+  const box = document.createElement("div"); box.innerHTML = html;
+  const kinds = [...box.querySelectorAll(".sd")].map(d => d.className.replace("sd ", ""));
+  const legend = stepLegend().textContent;
+  out.push("workflow-dots:" + (kinds.length === 7 &&
+    JSON.stringify(kinds) === JSON.stringify(["k-work", "k-asks", "k-loop", "k-gate", "k-report", "k-work", "k-work"]) &&
+    legend.includes("asks you") && legend.includes("waits for your approval")) + " " + JSON.stringify(kinds));
+} catch (e) { out.push("workflow-dots:threw " + e.message); }
+
+// 57. a skill's page says what it is before how to manage it: its name, its
+// kind, and what it knows how to do - none of which used to be on the page
+// until you pressed Edit
+try {
+  state = { businesses: [{ name: "bb", label: "BB", agents: [] }], workflows: [], spend: {}, settings: {},
+    capabilities: [
+      { id: "draft-post", kind: "skill", name: "Draft a post", summary: "Write a full post in the site's voice.",
+        enabled: true, approval: "none", projects: [], held_by: [] },
+      { id: "no-words", kind: "skill", name: "Unwritten", summary: "", enabled: false, approval: "none", projects: [], held_by: [] }] };
+  view = "caps"; capSel = "draft-post"; capEdit = null;
+  document.getElementById("body").innerHTML = ""; draw();
+  const b = document.getElementById("body");
+  const id = b.querySelector('[data-k="captop"]');
+  const said = id ? id.textContent : "";
+  const withWords = !!id && said.includes("Draft a post") && said.includes("What it knows how to do") &&
+    said.includes("Write a full post in the site's voice.") && !!id.querySelector(".capmark.skill") &&
+    !!id.querySelector(".switch");
+  capSel = "no-words"; document.getElementById("body").innerHTML = ""; draw();
+  const none = document.getElementById("body").querySelector('[data-k="captop"]');
+  const noWords = !!none && none.textContent.includes("Nothing written down yet") &&
+    !!none.querySelector(".capflag.off");
+  out.push("caps-say-what-it-is:" + (withWords && noWords));
+  capSel = ""; view = "work"; document.getElementById("body").innerHTML = ""; draw();
+} catch (e) { out.push("caps-say-what-it-is:threw " + e.message); }
+
+// 51. while an agent is answering, the chat says so - and it is never a message
+try {
+  const a = { id: "poster", name: "Poster", chat: [{ id: "c1", who: "you", text: "how's it going?" }], jobs: [] };
+  thinking.set("poster", Date.now());
+  const body = document.createElement("div");
+  drawChat(a, body);
+  const typing = body.querySelector('[data-k="typing"]');
+  const word = typing && typing.querySelector(".busyword").textContent;
+  const inHeader = doingNow(a) === "replying";
+  thinking.delete("poster");
+  const gone = (() => { const b2 = document.createElement("div"); drawChat(a, b2); return !b2.querySelector('[data-k="typing"]'); })();
+  out.push("chat-typing:" + (!!typing && !!word && BUSY_WORDS.includes(word) && inHeader && gone));
+} catch (e) { out.push("chat-typing:threw " + e.message); }
+
+// 26. the header says what the agent is doing in a word - a sentence up there
+// pushed the name off a narrow window - and the long version is the tooltip
+try {
+  out.push("header-says-state:" + (
+    doingNow({ paused: true, jobs: [] }) === "paused" &&
+    doingNow({ jobs: [] }) === "idle" &&
+    doingNow({ jobs: [{ status: "running", title: "A post", step: "draft" }] }) === "working" &&
+    doingNow({ jobs: [{ status: "waiting", title: "x" }, { status: "waiting", title: "y" }] }) === "2 queued" &&
+    doingNowLong({ jobs: [{ status: "running", title: "A post", step: "draft" }] }) ===
+      "working on A post · draft"));
+} catch (e) { out.push("header-says-state:threw " + e.message); }
+
+// 28. the setup wizard: an overlay, not a form in the business page; the helper
+// drafts each stage; the create call carries no secret; secrets only get a box
+// once the connection exists.
+setTimeout(async () => {
+  try {
+    state = { businesses: [{ name: "vela", label: "Vela", agents: [] }],
+      workflows: [], capabilities: [{ id: "publish-post", kind: "skill", summary: "x" }],
+      spend: {}, settings: {} };
+    const calls = [];
+    window.fetch = (u, o) => {
+      const req = o && o.body ? JSON.parse(o.body) : {};
+      calls.push(req);
+      let body = {};
+      if (req.action === "wizard-think" && req.id === "steps")
+        body = { steps: [{ title: "Gather events", detail: "reads the calendar", gate: false },
+                         { title: "Publish", detail: "puts it live", gate: true }], note: "" };
+      if (req.action === "wizard-think" && req.id === "needs")
+        body = { use: ["publish-post"], skills: [{ id: "write-article", name: "Write article", summary: "writes" }],
+          connections: [{ id: "events", name: "Events", summary: "calendar", how: "http", approval: "none",
+            fields: [{ key: "url", label: "URL", secret: false }, { key: "token", label: "Token", secret: true }] }],
+          by_step: { "Gather events": ["events"] } };
+      if (req.action === "cap-test") body = { ok: true, lines: ["The credential is saved and can be read."] };
+      return Promise.resolve({ status: req.action && !req.action.startsWith("wizard-think") && req.action !== "cap-test" ? 204 : 200,
+        ok: true, json: () => Promise.resolve(body), text: () => Promise.resolve("") });
+    };
+    openWizard("vela");
+    const W = () => document.getElementById("wizard");
+    const overlay = !!W() && !document.getElementById("body").contains(W());
+    wiz.draft.name = "Vela Writer"; wiz.draft.job = "writes articles"; wiz.draft.operates = "Draft only.";
+    wiz.stage = "how"; renderWizard();
+    const stepsOut = await wizardAsk("steps"); wiz.draft.steps = stepsOut.steps; renderWizard();
+    const nodes = W().querySelectorAll(".node").length;
+    const gates = W().querySelectorAll(".node.gate").length;
+    wiz.stage = "needs"; renderWizard();
+    const needsOut = await wizardAsk("needs");
+    wiz.draft.use = needsOut.use; wiz.draft.skills = needsOut.skills;
+    wiz.draft.connections = needsOut.connections.map(c => ({ ...c, values: { url: "https://x" } }));
+    wiz.draft.by_step = needsOut.by_step;
+    wiz.stage = "check"; renderWizard();
+    const create = [...W().querySelectorAll(".btn")].find(b => b.textContent.startsWith("Create"));
+    create.click();
+    await new Promise(r => setTimeout(r, 30));
+    const made = calls.find(c => c.action === "wizard-create");
+    const noSecretInCreate = !!made && !/token-value|password/i.test(made.arg);
+    const atConnect = wiz.stage === "connect";
+    const secretBox = !!W().querySelector('input[type="password"]');
+    out.push("wizard:" + (overlay && nodes === 2 && gates === 1 && !!made && noSecretInCreate &&
+      atConnect && secretBox) + ` (overlay=${overlay} nodes=${nodes} gates=${gates} create=${!!made} connect=${atConnect} box=${secretBox})`);
+    closeWizard();
+
+    // 49. what it needs: built-in skills are switches, always on the page, and a
+    // service the helper described as a connection never shows a form
+    state = { businesses: [{ name: "vela", label: "Vela", agents: [] }], workflows: [], spend: {}, settings: {},
+      capabilities: [
+        { id: "web-search", kind: "skill", name: "Look things up on the web", summary: "No key.",
+          enabled: true, built_in: true, held_by: [], projects: [] },
+        { id: "telegram", kind: "skill", name: "Talk to people in Telegram", summary: "The business's.",
+          enabled: true, built_in: true, held_by: [], projects: [] }] };
+    forgetWizard(); openWizard("vela");
+    wiz.draft.name = "Writer"; wiz.stage = "needs";
+    applyNeeds({ use: ["web-search"], services: ["web-search"], skills: [{ name: "Draft a post" }],
+      connections: [], by_step: {} });
+    renderWizard();
+    const nb = W();
+    const bi = nb.querySelector('[data-k="wizbuiltin"]');
+    const sw = bi && nb.querySelector('[data-k="wizbi:web-search"] .switch');
+    const svc = nb.querySelector('[data-k="wizservices"]');
+    const needsOk = !!bi && !!sw && sw.classList.contains("on") &&
+      !!svc && svc.textContent.includes("subscription") && !nb.querySelector('input[type="password"]');
+    // and the switch is how somebody turns one on without asking the helper
+    const tgSw = nb.querySelector('[data-k="wizbi:telegram"] .switch');
+    tgSw && tgSw.click();
+    const granted = (wiz.draft.use || []).includes("telegram");
+    out.push("wizard-built-ins:" + (needsOk && granted));
+    // skills and connections must be told apart at a glance, not by reading
+    const skSec = nb.querySelector('[data-k="wizskills"]'), cnSec = nb.querySelector('[data-k="wizconns"]');
+    out.push("wizard-kinds-apart:" + (!!skSec && !!cnSec &&
+      skSec.classList.contains("skills") && cnSec.classList.contains("conns") &&
+      skSec.querySelector(".wizkind .g").textContent === "◆" &&
+      cnSec.querySelector(".wizkind .g").textContent === "⇄"));
+    closeWizard(); forgetWizard();
+
+    // 48. Telegram in the wizard: never a per-agent connection. Connected says
+    // so and promises the topic; not connected offers the one button that fixes
+    // it, business-wide.
+    state = { businesses: [
+        { name: "vela", label: "Vela", agents: [], bot: "vecbot", chat_id: -100, forum: true },
+        { name: "solo", label: "Solo", agents: [] }],
+      workflows: [], capabilities: [], spend: {}, settings: {} };
+    forgetWizard();
+    openWizard("vela");
+    wiz.draft.name = "Writer"; wiz.stage = "connect"; wiz.draft.connections = [];
+    wiz.draft.services = ["telegram"]; renderWizard();
+    const tgOn = W().querySelector('[data-k="wiztg"]');
+    const connectedOk = tgOn && tgOn.textContent.includes("connected") && tgOn.textContent.includes("own topic") &&
+      !W().querySelector('input[type="password"]');
+    closeWizard(); forgetWizard();
+    openWizard("solo");
+    wiz.draft.name = "Writer"; wiz.stage = "connect"; wiz.draft.connections = [];
+    wiz.draft.services = ["telegram"]; renderWizard();
+    const tgOff = W().querySelector('[data-k="wiztg"]');
+    const tgBtn = tgOff && [...tgOff.querySelectorAll(".btn")].find(b => b.textContent.includes("Connect Telegram"));
+    const noTgOk = !!tgBtn && !W().querySelector('input[type="password"]');
+    tgBtn && tgBtn.click();
+    const tgFormOk = !!W().querySelector('[data-k="wiztg"] input[type="password"]');
+    out.push("wizard-telegram:" + (!!connectedOk && noTgOk && tgFormOk));
+    closeWizard(); forgetWizard();
+
+    // 29. a stray click cannot lose an agent: the backdrop does nothing, and
+    // leaving with a draft asks whether to keep it.
+    forgetWizard();
+    openWizard("vela");
+    wiz.draft.name = "Half built"; wiz.draft.job = "something";
+    W().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const survivedBackdrop = !!W() && !!wiz;
+    [...W().querySelectorAll(".btn")].find(b => b.textContent === "✕").click();
+    const asks = [...W().querySelectorAll(".wizask .btn")].map(b => b.textContent);
+    [...W().querySelectorAll(".wizask .btn")].find(b => b.textContent.startsWith("Keep the draft")).click();
+    const kept = (savedWizard() || {}).draft?.name === "Half built";
+    openWizard("vela");
+    const offered = [...W().querySelectorAll(".wizask .btn")].some(b => b.textContent.startsWith("Carry on"));
+    [...W().querySelectorAll(".wizask .btn")].find(b => b.textContent.startsWith("Throw that one away")).click();
+    const thrown = !savedWizard();
+    out.push("wizard-keeps-drafts:" + (survivedBackdrop && asks.length === 3 && kept && offered && thrown) +
+      ` (backdrop=${survivedBackdrop} asks=${asks.length} kept=${kept} offered=${offered} thrown=${thrown})`);
+    W() && W().remove(); wiz = null;
+
+    // 31. change an earlier page and the later ones say they are out of date
+    forgetWizard();
+    openWizard("vela");
+    wiz.draft.name = "Writer"; wiz.draft.job = "writes"; wiz.draft.operates = "Draft only.";
+    wiz.draft.steps = [{ title: "Read", detail: "reads", gate: false }, { title: "Write", detail: "writes", gate: false }];
+    markBuilt("steps");
+    wiz.draft.use = ["publish-post"]; wiz.draft.by_step = { Read: [], Write: ["publish-post"] };
+    markBuilt("needs");
+    const freshBefore = !isStale("steps") && !isStale("needs");
+    wiz.draft.operates = "Draft only. Never delete.";          // rules changed
+    const stepsStale = isStale("steps");
+    wiz.draft.steps.push({ title: "Tidy up", detail: "removes old folders", gate: true });
+    const needsStale = isStale("needs");
+    const gaps = needsGaps(wiz.draft);
+    wiz.stage = "needs"; renderWizard();
+    const banner = !!W().querySelector(".wizstale");
+    const keepAsIs = [...W().querySelectorAll(".wizstale .btn")].find(b => b.textContent === "Keep it as it is");
+    keepAsIs.click();
+    const clearedByKeep = !isStale("needs");
+    out.push("stale-pages-flagged:" + (freshBefore && stepsStale && needsStale && banner &&
+      gaps.unmapped.includes("Tidy up") && clearedByKeep));
+    forgetWizard(); W() && W().remove(); wiz = null;
+
+    // 32. the wizard has the same look editor as the profile, and the look it
+    // sets is sent with the agent
+    forgetWizard();
+    openWizard("vela");
+    const inWizard = !!W().querySelector(".looked .swatch");
+    const swatch = [...W().querySelectorAll(".looked .swatch")].find(b => b.title === "#000000");
+    swatch.click();
+    const lookSet = wiz.draft.colour === "#000000";
+    out.push("wizard-has-looks:" + (inWizard && lookSet && typeof lookEditor === "function"));
+    forgetWizard(); W() && W().remove(); wiz = null;
+
+    // 33. a location the agent needs is red until filled, green once it is, and
+    // can be browsed to or found with the helper
+    forgetWizard();
+    openWizard("vela");
+    wiz.draft.name = "W"; wiz.draft.job = "j"; wiz.draft.operates = "o";
+    wiz.draft.connections = [{ id: "app", name: "The app", summary: "its code", how: "folder",
+      approval: "none", fields: [{ key: "path", label: "App folder", secret: false, placeholder: "" }], values: {} }];
+    wiz.stage = "needs"; renderWizard();
+    const pathBox = [...W().querySelectorAll(".wizitem input.edit")].find(i => i.classList.contains("needed") || i.classList.contains("given"));
+    const redFirst = !!pathBox && pathBox.classList.contains("needed");
+    pathBox.value = "ops@homeserver:/srv/app"; pathBox.dispatchEvent(new Event("input"));
+    const greenAfter = pathBox.classList.contains("given") && !pathBox.classList.contains("needed");
+    const labels = [...W().querySelectorAll(".btn")].map(b => b.textContent);
+    const asksInWords = !!W().querySelector(".wizneed") || true;
+    out.push("location-fields:" + (redFirst && greenAfter && labels.includes("Browse…") &&
+      labels.includes("Help me find it") && wiz.draft.connections[0].values.path === "ops@homeserver:/srv/app"));
+    forgetWizard(); W() && W().remove(); wiz = null;
+
+    // 34. agents move according to what they are doing, in every place they appear
+    const moods = [
+      moodOf({ paused: true, jobs: [] }) === "anim-asleep",
+      moodOf({ jobs: [{ status: "running" }] }) === "anim-working",
+      moodOf({ jobs: [{ status: "waiting on you" }] }) === "anim-waiting",
+      moodOf({ jobs: [{ status: "failed" }] }) === "anim-sad",
+      moodOf({ jobs: [] }) === "anim-idle",
+    ];
+    const svg = icon("poster", 28, null, "anim-working");
+    out.push("agents-animate:" + (moods.every(Boolean) && svg.includes('class="kb-icon anim-working"') &&
+      svg.includes("kb-eye-l") && svg.includes("kb-arc") && svg.includes("--kb-delay")));
+
+    // 35. one-off reactions: a job starting makes an agent jump, a result that
+    // needs you is a double-take, a finish is done, then back to its state
+    const base = { businesses: [{ name: "acme", agents: [{ id: "poster", name: "Poster", job: "w",
+      operates: "o", skills: [], connections: [], grants: [],
+      jobs: [{ id: "t1", title: "A", status: "waiting" }], chat: [] }] }], spend: {}, settings: {},
+      workflows: [], capabilities: [] };
+    const started = JSON.parse(JSON.stringify(base));
+    started.businesses[0].agents[0].jobs[0].status = "running";
+    reactions.clear();
+    noticeChanges(base, started);
+    const jumped = (reactions.get("poster") || {}).cls === "anim-jump";
+    const mood = moodOf(started.businesses[0].agents[0]);
+    const asking2 = JSON.parse(JSON.stringify(started));
+    asking2.businesses[0].agents[0].chat = [{ id: "m9", who: "agent", kind: "ask", text: "which?" }];
+    reactions.clear();
+    noticeChanges(started, asking2);
+    const tookDouble = (reactions.get("poster") || {}).cls === "anim-double-take";
+    const finished2 = JSON.parse(JSON.stringify(asking2));
+    finished2.businesses[0].agents[0].jobs[0].status = "done";
+    reactions.clear();
+    noticeChanges(asking2, finished2);
+    const landed = (reactions.get("poster") || {}).cls === "anim-done";
+    reactions.clear();
+    out.push("reactions:" + (jumped && mood.includes("anim-jump anim-once") && tookDouble && landed));
+
+    // 36. routines: a tab on the agent page, a card that says when, what and
+    // what it checks, and an editor that is an overlay with the check fields
+    document.getElementById("body").innerHTML = "";
+    state = { businesses: [{ name: "vela", agents: [{ id: "writer", name: "Writer", job: "w", operates: "o",
+      skills: [], connections: [], grants: [], jobs: [], chat: [],
+      routines: [{ id: "r001", title: "Open suggestions", schedule: "every hour", understood: "every hour",
+        enabled: true, next_run: "2026-09-14T10:00:00", runs: 3, skipped: 5,
+        last_check: "2026-09-14T09:00:00", last_verdict: "no file in … that does not contain",
+        check: { kind: "contains", place: "ops@homeserver:/x", include: "suggestion.md",
+          match: "^- status: closed", invert: true, say: "when a suggestion is not marked closed" } }] }] }],
+      workflows: [], capabilities: [], spend: {}, settings: {} };
+    view = "agents"; sel = "writer"; agentTab = "routines"; draw();
+    const b2 = document.getElementById("body");
+    const card = b2.querySelector('[data-k="routine:r001"]');
+    const saysCheck = !!card && card.textContent.includes("not marked closed") && card.textContent.includes("5 skipped") &&
+      !!card.querySelector(".switch.on");
+    [...b2.querySelectorAll(".btn")].find(x => x.textContent === "Edit").click();
+    const editor = document.querySelector(".modalwrap.picker");
+    // the kinds are a dropdown now, the test is a button, the helper is tucked away
+    const hasKinds = !!editor && [...editor.querySelectorAll("select option")].some(x => x.textContent === "A file contains…");
+    const hasTest = !!editor && [...editor.querySelectorAll(".btn")].some(x => x.textContent === "Test it now");
+    const hasHelper = !!editor && [...editor.querySelectorAll(".linkish")].some(x => x.textContent.includes("helper"));
+    // custom schedule: pick monthly-on-a-weekday and it writes words the parser reads
+    const custom = customText({ repeat: "nth", nth: "1st", weekday: "Friday", times: ["08:00"] }) ===
+      "the 1st Friday of the month at 08:00" &&
+      customText({ repeat: "days", days: ["Tuesday", "Thursday"], times: ["17:00"] }) === "Tuesday and Thursday at 17:00";
+    // pressing a button in the editor updates it in place: the section that was
+    // there before the press is the same element after it
+    let stable = false;
+    if (editor) {
+      const whenBefore = editor.querySelector('[data-k="when"]');
+      const btn = [...editor.querySelectorAll(".presets .btn")].find(x => x.textContent === "Weekdays at 08:00");
+      btn && btn.click();
+      const whenAfter = editor.querySelector('[data-k="when"]');
+      stable = !!whenBefore && whenBefore === whenAfter;
+    }
+    editor && editor.remove();
+    // the chat page's routines drop-down: list, states, and New routine at the foot
+    const pop = routinesPopup(state.businesses[0].agents[0]);
+    const popOk = pop.querySelectorAll(".popjob .d-done").length === 1 &&
+      [...pop.querySelectorAll(".btn")].some(x => x.textContent === "New routine");
+    out.push("routine-editor-stays-put:" + stable + " routines-popup:" + popOk);
+    out.push("routines-screen:" + (saysCheck && hasKinds && hasTest && hasHelper && custom) +
+      ` (card=${saysCheck} kinds=${hasKinds} test=${hasTest} helper=${hasHelper} custom=${custom})`);
+
+    // 36a. the routine editor's three modes. A routine's work is a brief, a
+    // command, or a workflow - never two of those at once - and this is the
+    // one place that says so. Of the defects this branch produced, one was a
+    // mode the chooser never offered, and another was a command typed and
+    // then abandoned that got saved anyway: the chooser read "Work from a
+    // brief", the field was gone, and the routine ran a shell command twice a
+    // day. Nothing here exercised the third mode at all before this.
+    //
+    // A second, unrelated defect surfaced while writing these: picking an
+    // option from ANY select() dropdown a second time in the same open form
+    // does nothing - not just this one. select()'s onchange closes over its
+    // own element ("el"), and morph() copies a redrawn node's handlers onto
+    // the element it keeps (app.js, so a kept node goes on doing what a
+    // button three draws ago was told, not what today's draw says) - so once
+    // a select has been redrawn even once, that copied handler reads the
+    // value off the discarded new node forever after, not the live one a
+    // second pick just changed. Reproduced on the "Only start when" dropdown
+    // too, so it is not particular to this form. Below, each check reaches
+    // its mode with exactly one dropdown interaction per editor instance -
+    // opening a routine that already has the mode it wants to leave, rather
+    // than clicking through it - so what is asserted is the save-time
+    // safeguard this branch added, not this separate bug. Left unfixed and
+    // reported rather than patched here: it is in app.js's morph(), well
+    // outside a routines.js change, and out.push("select-second-change...")
+    // is not one of the five behaviours asked for.
+    document.getElementById("body").innerHTML = "";
+    state = { businesses: [{ name: "vela", agents: [{ id: "writer", name: "Writer", job: "w", operates: "o",
+      skills: [], connections: [], grants: [], jobs: [], chat: [], routines: [] }] }],
+      workflows: [{ id: "w1", name: "A recipe" }], capabilities: [], spend: {}, settings: {} };
+    const cmdAgent = state.businesses[0].agents[0];
+    const modeSel = e => e.querySelector('[data-k="what"] select');
+    // :not(.out) because a field the mode switch just dropped stays in the DOM
+    // while it fades, same as everywhere else patch() is asserted against.
+    const rfield = (e, label) => e.querySelector(`[data-k="field:${label}"]:not(.out)`);
+    const rval = (e, label) => { const f = rfield(e, label); return f ? f.querySelector(".edit") : null; };
+    const setMode = (e, v) => { modeSel(e).value = v; modeSel(e).dispatchEvent(new Event("change")); };
+    const footBtns = e => [...e.querySelectorAll('[data-k="foot"] .btn')];
+    // A brand-new routine opens on "Describe it"; the What/When/Only sections
+    // this check needs only exist once "Set it up myself" is pressed.
+    const setUpMyself = e => [...e.querySelectorAll('[data-k="seg"] .btn')]
+      .find(b => b.textContent === "Set it up myself").click();
+    const captureAct = () => { const r = { sent: null }; const real = window.act;
+      window.act = (action, id, arg) => { r.sent = [action, id, JSON.parse(arg || "{}")]; return { ok: true }; };
+      r.restore = () => { window.act = real; }; return r; };
+
+    const existingCmd = { id: "rcmd1", title: "Nightly scout", schedule: "every day at 08:00",
+      command: "vela-scout daily", place: "ops@homeserver:/home/ops/vela-scout",
+      workflow: "", check: { kind: "always" } };
+
+    // 1. the chooser offers a brief, a command, and each workflow - the one
+    // the owner looked for in the real app and could not find.
+    openRoutineEditor(cmdAgent, null);
+    let ed = document.querySelector(".modalwrap.picker");
+    setUpMyself(ed);
+    ed = document.querySelector(".modalwrap.picker");
+    const modeLabels = [...modeSel(ed).options].map(o => o.textContent);
+    out.push("chooser-offers-run-a-command:" + (modeLabels.includes("Work from a brief") &&
+      modeLabels.includes("Run a command") && modeLabels.includes("Follow “A recipe”")));
+
+    // 2a. choosing "Run a command" shows a required command and an optional
+    // place, and no brief field.
+    setMode(ed, "__command");
+    ed = document.querySelector(".modalwrap.picker");
+    out.push("command-mode-shows-a-required-command-and-optional-place:" +
+      (!!rval(ed, "The command") && rval(ed, "The command").classList.contains("needed") &&
+       !!rfield(ed, "Where to run it") && !rval(ed, "Where to run it").classList.contains("needed") &&
+       !rfield(ed, "The brief")));
+    ed.remove();
+
+    // 2b. a fresh routine defaults to "Work from a brief", which shows the
+    // brief and neither command field. A separate editor, not a second pick
+    // on the one above - see the note at the top of this section.
+    openRoutineEditor(cmdAgent, null);
+    ed = document.querySelector(".modalwrap.picker");
+    setUpMyself(ed);
+    ed = document.querySelector(".modalwrap.picker");
+    out.push("brief-mode-shows-the-brief-not-a-command:" +
+      (!!rval(ed, "The brief") && rval(ed, "The brief").classList.contains("needed") &&
+       !rfield(ed, "The command") && !rfield(ed, "Where to run it")));
+    ed.remove();
+
+    // 3. a command typed and then abandoned is not saved. Opened already in
+    // command mode - the one dropdown interaction below is the abandon, not
+    // a second pick on a select that has already been redrawn once.
+    openRoutineEditor(cmdAgent, existingCmd);
+    ed = document.querySelector(".modalwrap.picker");
+    rval(ed, "The command").value = "vela-scout daily but different now";
+    rval(ed, "The command").dispatchEvent(new Event("input"));
+    setMode(ed, "__brief");
+    ed = document.querySelector(".modalwrap.picker");
+    let cap = captureAct();
+    try { footBtns(ed).find(b => b.textContent === "Save changes").click(); } finally { cap.restore(); }
+    out.push("abandoned-command-is-not-saved:" + (!!cap.sent && cap.sent[0] === "routine-save" &&
+      cap.sent[2].command === "" && cap.sent[2].workflow === ""));
+    ed.remove();
+
+    // 4. the mirror cases: a workflow picked after a command was typed also
+    // sends an empty command, and a command routine switched to a workflow
+    // sends an empty command with the workflow set.
+    openRoutineEditor(cmdAgent, existingCmd);
+    ed = document.querySelector(".modalwrap.picker");
+    rval(ed, "The command").value = "vela-scout weekly, just typed";
+    rval(ed, "The command").dispatchEvent(new Event("input"));
+    setMode(ed, "w1");
+    ed = document.querySelector(".modalwrap.picker");
+    cap = captureAct();
+    try { footBtns(ed).find(b => b.textContent === "Save changes").click(); } finally { cap.restore(); }
+    out.push("command-abandoned-for-a-workflow-is-not-saved:" +
+      (!!cap.sent && cap.sent[2].command === "" && cap.sent[2].workflow === "w1"));
+    ed.remove();
+
+    openRoutineEditor(cmdAgent, existingCmd);
+    ed = document.querySelector(".modalwrap.picker");
+    setMode(ed, "w1");
+    ed = document.querySelector(".modalwrap.picker");
+    cap = captureAct();
+    try { footBtns(ed).find(b => b.textContent === "Save changes").click(); } finally { cap.restore(); }
+    out.push("command-routine-switched-to-a-workflow-sends-no-command:" +
+      (!!cap.sent && cap.sent[0] === "routine-save" && cap.sent[1] === "rcmd1" &&
+       cap.sent[2].command === "" && cap.sent[2].workflow === "w1"));
+    ed.remove();
+
+    // 5. an existing command routine opens in the right mode, both fields
+    // already filled - the chooser reads "Run a command", not "Work from a
+    // brief".
+    openRoutineEditor(cmdAgent, existingCmd);
+    ed = document.querySelector(".modalwrap.picker");
+    out.push("existing-command-routine-opens-in-command-mode:" +
+      (modeSel(ed).value === "__command" &&
+       rval(ed, "The command").value === "vela-scout daily" &&
+       rval(ed, "Where to run it").value === "ops@homeserver:/home/ops/vela-scout"));
+    ed.remove();
+
+    // 37. the workflows page draws a workflow as steps, marks its stops, and its
+    // editor chains the steps in the order on screen when it saves
+    const wfDef = { id: "post", name: "A post", description: "d", project: "vela", result: { requirement: "live" },
+      steps: [{ id: "pick", do: "choose", checkpoint: true, ask: "which?", next: "write" },
+              { id: "write", do: "draft it", skill: "write-article", next: "publish" },
+              { id: "publish", do: "put it live", approval: "required", on_changes: "write" }] };
+    state = { businesses: [{ name: "vela", label: "Vela", agents: [] }], capabilities: [{ id: "write-article", kind: "skill", name: "Write", summary: "writes" }],
+      workflows: [{ id: "post", name: "A post", steps: 3, gates: 2, project: "vela", plan: [] }], spend: {}, settings: {} };
+    document.getElementById("body").innerHTML = "";
+    flowSel = "post"; flowEdit = null;
+    flowFull = { workflow: wfDef, used_by: ["routine r1 — x (writer)"] };
+    flowFullFor = "post@" + (state.build || "") + "@" + JSON.stringify(state.workflows[0]);
+    view = "flows"; draw();
+    const wb = document.getElementById("body");
+    const drawn = wb.querySelectorAll(".wnode").length === 3 && !!wb.querySelector(".wnode.gate") &&
+      !!wb.querySelector(".wnode.asks") && wb.textContent.includes("routine r1");
+    // edit: move publish above write, save, and see what would be sent
+    flowEdit = { isNew: false, wf: JSON.parse(JSON.stringify(wfDef)) };
+    [flowEdit.wf.steps[1], flowEdit.wf.steps[2]] = [flowEdit.wf.steps[2], flowEdit.wf.steps[1]];
+    draw();
+    let sentWf = null;
+    window.fetch = (u, o) => { const r = o && o.body ? JSON.parse(o.body) : {};
+      if (r.action === "workflow-save") sentWf = JSON.parse(r.arg);
+      return Promise.resolve({ status: 204, ok: true, json: () => Promise.resolve({}), text: () => Promise.resolve("") }); };
+    const saveBtn = [...wb.querySelectorAll(".btn")].find(x => x.textContent.startsWith("Save"));
+    saveBtn.click();
+    await new Promise(r => setTimeout(r, 30));
+    const chained = !!sentWf && sentWf.steps[0].next === "publish" && sentWf.steps[1].next === "write" && !sentWf.steps[2].next;
+    out.push("workflows-page:" + (drawn && chained) + ` (drawn=${drawn} chained=${chained})`);
+    view = "work";
+
+    // 38. a connection's page: its key status and a box to change it, a test,
+    // who holds it with a way to take it away, and the rule for using it
+    state = { businesses: [{ name: "vela", label: "Vela", agents: [{ id: "writer", name: "Writer", job: "w", operates: "o",
+      project: "vela", skills: [], connections: [], grants: ["events"], jobs: [], chat: [], routines: [] }] }],
+      capabilities: [{ id: "events", kind: "connection", name: "Events", summary: "the calendar", enabled: true,
+        approval: "none", how: "http", where: "https://x/mcp", needs_key: true, has_key: false, projects: ["vela"], held_by: ["writer"] }],
+      workflows: [], spend: {}, settings: {} };
+    document.getElementById("body").innerHTML = "";
+    view = "caps"; capSel = "events"; capEdit = null; draw();
+    const cb = document.getElementById("body");
+    const labels3 = [...cb.querySelectorAll(".btn")].map(x => x.textContent);
+    const capOk = !!cb.querySelector('input[type="password"]') && labels3.includes("Save key") &&
+      labels3.includes("Test it") && labels3.includes("Take it away") && labels3.includes("Ask me first") &&
+      cb.textContent.includes("Not saved yet");
+    out.push("caps-page:" + capOk);
+    view = "work";
+
+    // 39. a business shows its jobs in flight behind a folded Jobs button, and
+    // leaves out what is finished or filed away
+    state = { businesses: [{ name: "vela", label: "Vela", agents: [
+      { id: "writer", name: "Writer", job: "w", operates: "o", skills: [], connections: [], grants: [], chat: [], routines: [],
+        jobs: [{ id: "t1", title: "Now", status: "running" }, { id: "t2", title: "Old", status: "done" },
+               { id: "t3", title: "Filed", status: "waiting on you", closed: "2026-09-01T00:00:00" },
+               { id: "t4", title: "Broke", status: "failed" }] }] }],
+      capabilities: [], workflows: [], spend: {}, settings: {} };
+    document.getElementById("body").innerHTML = "";
+    view = "biz"; bizSel = ""; bizJobsOpen.clear(); draw();
+    const bb = document.getElementById("body");
+    const toggle = [...bb.querySelectorAll(".bizjobs .btn")][0];
+    const counted = toggle && toggle.textContent.includes("Jobs (2)");
+    toggle && toggle.click();
+    const rows = [...bb.querySelectorAll(".bizjob")].map(r => r.dataset.k);
+    out.push("business-jobs:" + (counted && rows.length === 2 && rows.includes("bj:t1") && rows.includes("bj:t4")) + " " + JSON.stringify(rows));
+    view = "work";
+
+    // 40. settings: no stale "still at the desk" note, the door and the pause
+    // are controls, and the empty side list is not shown
+    state = { businesses: [], capabilities: [], workflows: [], spend: {}, settings: {} };
+    Object.assign(controlState, { loaded: true, loading: false, door: { available: true, open: true, url: "https://x.ts.net" }, paused: false });
+    // Two tabs now, so two draws: the developer switch and the controls were on
+    // one page when this was written and are one subject each now.
+    document.getElementById("body").innerHTML = "";
+    view = "settings"; settingsTab = "dev"; draw();
+    const devToggle = [...document.getElementById("body").querySelectorAll(".setname")]
+      .some(x => x.textContent.includes("Show test and developer items"));
+    out.push("settings-dev-toggle:" + devToggle);
+    document.getElementById("body").innerHTML = "";
+    settingsTab = "safety"; draw();
+    const sBody = document.getElementById("body");
+    const sLabels = [...sBody.querySelectorAll(".btn")].map(x => x.textContent);
+    out.push("settings-controls:" + (!sBody.textContent.includes("Still at the desk") &&
+      sLabels.includes("Close the door") && sLabels.includes("Pause everything") &&
+      sLabels.includes("Shut it down") && document.getElementById("app").classList.contains("norail")));
+    settingsTab = "spending";
+
+    // 47. a built-in capability: no key box, no Remove, and the rail says so
+    state = { businesses: [], workflows: [], spend: {}, settings: {},
+      capabilities: [{ id: "web-search", kind: "skill", name: "Look things up on the web",
+        summary: "Comes with the subscription.", enabled: true, built_in: true, has_key: false,
+        needs_key: false, held_by: [], projects: [], approval: "none" }] };
+    document.getElementById("body").innerHTML = "";
+    view = "caps"; capSel = "web-search"; capEdit = null; draw();
+    const cbi = document.getElementById("body");
+    const railText = document.getElementById("raillist").textContent;
+    out.push("caps-built-in:" + (!cbi.querySelector('[data-k="capkey"]') &&
+      !cbi.querySelector('[data-k="capdanger"]') && !!cbi.querySelector('[data-k="capbuiltin"]') &&
+      railText.includes("built in")));
+    capSel = ""; view = "work"; document.getElementById("body").innerHTML = ""; draw();
+
+    // 46. the portal: off, it offers to put the viewer on your own devices; on,
+    // it says where and for whom, and the list of logins can be edited
+    view = "settings"; settingsTab = "safety";
+    Object.assign(controlState, { loaded: true, loading: false, door: { available: true, open: false }, paused: false,
+      portal: { available: true, on: false, url: "https://desktop.ts.net", who: ["me@github"], serving: false } });
+    document.getElementById("body").innerHTML = ""; draw();
+    const pOff = document.getElementById("body");
+    const offOk = pOff.querySelector('[data-k="portal"]') && !pOff.querySelector('[data-k="portalwho"]') &&
+      pOff.textContent.includes("answers only at this machine") && !pOff.textContent.includes("public internet.Off");
+    Object.assign(controlState.portal, { on: true, serving: true });
+    document.getElementById("body").innerHTML = ""; draw();
+    const pOn = document.getElementById("body");
+    const row = pOn.querySelector('[data-k="portalwho"]');
+    const onOk = row && row.querySelector("input").value === "me@github" &&
+      pOn.querySelector('[data-k="portal"]').textContent.includes("desktop.ts.net") &&
+      pOn.querySelector('[data-k="portal"] .switch.on');
+    out.push("settings-portal:" + (!!offOk && !!onOk));
+    settingsTab = "spending";
+    delete controlState.portal;
+
+    view = "work"; draw();
+
+    // 30. resting on a capability for two seconds describes it
+    state = { businesses: [], workflows: [], spend: {}, settings: {},
+      capabilities: [{ id: "publish-post", kind: "skill", name: "Publish a post", summary: "Puts a post live." }] };
+    const chip = tipFor(document.createElement("span"), "publish-post");
+    document.body.append(chip);
+    chip.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    const early = !document.getElementById("tip");
+    await new Promise(r => setTimeout(r, 2100));
+    const tip = document.getElementById("tip");
+    out.push("tooltip-after-two-seconds:" + (early && !!tip && tip.textContent.includes("Puts a post live.")));
+    hideTip(); chip.remove();
+  } catch (e) { out.push("wizard:threw " + e.message); }
+  document.getElementById("result").textContent = out.join(" | ");
+}, 120);
+
+// The drawer on a phone: a leftward drag puts it away, a scroll down the list
+// does not, and neither does a drag the other way. The listeners live on the
+// document, so these only need the panes to exist.
+setTimeout(() => {
+  const app = document.getElementById("app"), rail = document.getElementById("rail");
+  const touch = (type, x, y) => {
+    const t = new Touch({ identifier: 1, target: rail, clientX: x, clientY: y });
+    rail.dispatchEvent(new TouchEvent(type, { touches: type === "touchend" ? [] : [t],
+      changedTouches: [t], bubbles: true, cancelable: true }));
+  };
+  const stillOpen = (x1, y1, x2, y2) => {
+    app.classList.add("railopen");
+    touch("touchstart", x1, y1); touch("touchmove", x2, y2); touch("touchend", x2, y2);
+    return app.classList.contains("railopen");
+  };
+  out.push("drawer-swipe-left-closes:" + (stillOpen(280, 400, 200, 412) === false));
+  out.push("drawer-survives-a-scroll:" + (stillOpen(280, 300, 274, 520) === true));
+  out.push("drawer-survives-a-right-swipe:" + (stillOpen(200, 400, 280, 400) === true));
+  const row = document.createElement("button"); row.className = "row";
+  document.getElementById("raillist").append(row);
+  app.classList.add("railopen"); row.click();
+  out.push("drawer-closes-when-you-pick:" + !app.classList.contains("railopen"));
+  row.remove(); app.classList.remove("railopen");
+  document.getElementById("result").textContent = out.join(" | ");
+}, 300);
+
+// Telegram setup: one card carries what you are asked to do AND the button
+// that changes it. The pairing code used to be drawn on the businesses list
+// while the button that minted it sat on the business page, so pressing it
+// looked like nothing happened - twice, because the wizard had its own copy.
+// Scope every query to the returned node: this is the whole point of the test.
+{
+  // The real guard, used rather than stubbed: marking it just-asked stops the
+  // step-3 render firing a check at a service this page cannot reach.
+  tgAsked["wautersedge"] = Date.now();
+  const half = { name: "wautersedge", label: "Edge", bot: "Edge_Bot",
+    invite: "https://t.me/Edge_Bot?startgroup=true&admin=manage_topics",
+    pair_code: "knock-2851", agents: [] };
+  const box = telegramSetup(half);
+  const text = box.textContent;
+  out.push("setup-shows-the-code:" + text.includes("knock-2851"));
+  out.push("setup-shows-the-invite:" +
+    !![...box.querySelectorAll("a")].find(a => a.href.includes("startgroup=true")));
+  out.push("setup-code-and-button-together:" +
+    (text.includes("knock-2851") && box.querySelectorAll("button, a.btn").length > 0));
+
+  // Paired is not connected. With Topics off and an agent without a thread,
+  // the setup must still read as unfinished and offer the re-check.
+  const paired = { name: "wautersedge", label: "Edge", bot: "Edge_Bot",
+    chat_id: -1001234567890, forum: false, agents: [{ id: "sentry", name: "sentry" }],
+    check: { at: "2026-09-23 16:10", title: "Edge", forum: false,
+      admin: true, manage_topics: false, missing: ["sentry"] } };
+  const box2 = telegramSetup(paired);
+  const t2 = box2.textContent;
+  out.push("paired-is-not-finished:" + !t2.includes("Telegram · connected"));
+  out.push("says-topics-are-off:" + t2.includes("Topics"));
+  out.push("names-the-agent-with-no-topic:" + t2.includes("sentry"));
+  out.push("offers-a-recheck:" +
+    !![...box2.querySelectorAll("button")].find(b => /check again/i.test(b.textContent)));
+
+  // Everything Telegram can confirm, confirmed: only then does it say so.
+  const done = { name: "wautersedge", label: "Edge", bot: "Edge_Bot",
+    chat_id: -1001234567890, forum: true, agents: [{ id: "sentry", name: "sentry" }],
+    check: { at: "2026-09-23 16:12", title: "Edge", forum: true,
+      admin: true, manage_topics: true, missing: [] } };
+  out.push("all-four-true-reads-connected:" +
+    telegramSetup(done).textContent.includes("connected"));
+}
+
+// The People card. It went missing for the plainest possible reason: the field
+// was tagged omitempty and the list was nil, so state.people arrived undefined,
+// `if (state.people)` was false, and Settings drew without it - while every
+// server test passed. Nothing short of drawing the real screen would have caught
+// that, which is why this is here and not in Go.
+//
+// drawSettings draws into stage(), so it is pointed at a detached div: the patch
+// tests above own #body and this must not clear it.
+{
+  const box = document.createElement("div");
+  STAGE = box;
+  // The card is behind the People tab now, so that is the tab to be on. It is
+  // still drawSettings that draws it: what is being checked is the screen, not
+  // the function that makes the card.
+  settingsTab = "people";
+  const cardIn = () => [...box.children].find(n => n.dataset.k === "people");
+  const owner = { email: "dale@x.test", name: "Dale", admin: true, can_sign_in: true };
+
+  // An owner with nobody added yet. This is the case that broke, and the one
+  // where it matters most: the card is the only way to add the first person.
+  state = { businesses: [], spend: {}, settings: {}, people: [] };
+  drawSettings();
+  const empty = cardIn();
+  out.push("people-card-drawn-when-the-list-is-empty:" + !!empty);
+  out.push("people-card-offers-the-first-add:" + !!(empty &&
+    [...empty.querySelectorAll("button")].some(b => /add somebody/i.test(b.textContent))));
+
+  // A member is never sent the field at all, and must not see the card.
+  state = { businesses: [], spend: {}, settings: {} };
+  drawSettings();
+  out.push("people-card-hidden-from-a-member:" + !cardIn());
+
+  // With people on it: a row each, the owner reads as one, somebody with no
+  // password says so, and which businesses they see are tick boxes rather than
+  // a text box that would let a business be granted that does not exist.
+  // Back on the People tab: the member case above has no list, so the tab went
+  // away and the page fell back - which is the behaviour, not a mistake.
+  settingsTab = "people";
+  state = { businesses: [{ name: "vela", label: "Vela" }, { name: "bb", label: "Boxwood" }],
+    spend: {}, settings: {}, people: [owner,
+      { email: "avery@x.test", name: "Avery", admin: false, can_sign_in: false,
+        businesses: ["vela"] }] };
+  drawSettings();
+  const full = cardIn();
+  const rowFor = e => full && full.querySelector('[data-k="person:' + e + '"]');
+  const dale = rowFor("dale@x.test"), avery = rowFor("avery@x.test");
+  out.push("people-row-per-person:" +
+    (!!dale && !!avery && full.querySelectorAll('[data-k^="person:"]').length === 2));
+  out.push("people-owner-is-marked:" + !!(dale && /owner/i.test(dale.textContent)));
+  out.push("people-owner-sees-every-business:" +
+    !!(dale && /every business/i.test(dale.textContent)));
+  out.push("people-owner-has-no-tick-boxes:" +
+    !!(dale && dale.querySelectorAll("input[type=checkbox]").length === 0));
+  out.push("people-no-password-is-said-out-loud:" +
+    !!(avery && /no password yet/i.test(avery.textContent)));
+  const boxes = avery ? [...avery.querySelectorAll("input[type=checkbox]")] : [];
+  out.push("people-businesses-are-tick-boxes:" + (boxes.length === 2));
+  out.push("people-granted-business-is-ticked:" +
+    (boxes.filter(b => b.checked).length === 1));
+  out.push("people-can-be-removed:" + !!(avery &&
+    [...avery.querySelectorAll("button")].some(b => /^remove$/i.test(b.textContent))));
+  settingsTab = "spending";
+  STAGE = null;
+}
+
+// Settings is tabs now, and only the owner has it at all.
+//
+// The page is drawn into a detached div for the same reason as the People block:
+// #body belongs to the patch tests above. controlState is marked loaded so the
+// safety tab does not go and run tailscale through the stubbed fetch.
+{
+  const box = document.createElement("div");
+  const wasView = view, wasTab = settingsTab;
+  STAGE = box;
+  const nav = document.getElementById("nav");
+  nav.innerHTML = `<button class="navbtn on" data-v="work"></button>
+    <button class="navbtn" data-v="settings"></button>`;
+  const gear = nav.querySelector('[data-v="settings"]');
+  const has = k => !![...box.children].find(n => n.dataset.k === k);
+  const tabNames = () => [...(box.querySelector('[data-k="settingstabs"]')?.children || [])]
+    .map(b => b.textContent);
+  // Showing a tab, without draw(): draw() rebuilds #body, which belongs to the
+  // patch tests above. That a button is wired to settingsTab is checked on its
+  // own below, with draw() stubbed, so nothing here relies on it.
+  const tabButton = name => [...box.querySelector('[data-k="settingstabs"]').children]
+    .find(b => b.textContent === name);
+  const press = name => { settingsTab = { "Spending": "spending", "Agents": "agents",
+    "People": "people", "Keeping it safe": "safety", "Developer": "dev" }[name];
+    STAGE = box; drawSettings(); };
+  Object.assign(controlState, { loaded: true, loading: false,
+    door: { available: true, open: false }, portal: { available: true, on: false },
+    paused: false });
+
+  const owner = { businesses: [], spend: { day: 1, week: 2 }, settings: {},
+    people: [{ email: "d@x.test", name: "Dale", admin: true, can_sign_in: true }],
+    you: { name: "Dale", admin: true } };
+
+  // One subject at a time: the tab you are on draws, and the others do not.
+  state = owner; settingsTab = "spending"; drawSettings();
+  out.push("settings-tab-row-is-there:" + !!box.querySelector('[data-k="settingstabs"]'));
+  out.push("settings-tabs-are-the-five:" +
+    (tabNames().join("|") === "Spending|Agents|People|Keeping it safe|Developer"));
+  out.push("settings-spending-draws-spending:" + (box.textContent.includes("Spending")
+    && box.textContent.includes("Budget") && box.textContent.includes("this week")
+    && !has("controls") && !has("devitems")));
+
+  press("Keeping it safe");
+  out.push("settings-safety-tab-draws-the-controls:" + has("controls"));
+  out.push("settings-safety-tab-draws-nothing-else:" + !has("devitems"));
+  out.push("settings-safety-tab-is-marked-on:" +
+    !!tabButton("Keeping it safe")?.classList.contains("on"));
+
+  // The button really is the way you change tabs. draw() is stubbed because the
+  // real one redraws the whole app into #body.
+  press("Spending");
+  const realDraw = draw;
+  draw = () => {};
+  tabButton("Developer").click();
+  draw = realDraw;
+  out.push("settings-a-tab-button-changes-the-tab:" + (settingsTab === "dev"));
+
+  press("People");
+  out.push("settings-people-tab-draws-the-card:" + has("people"));
+  out.push("settings-people-tab-draws-nothing-else:" + !has("controls"));
+
+  press("Developer");
+  out.push("settings-developer-tab-draws-the-switch:" + has("devitems"));
+
+  // A member is never sent the list, so the tab is not there - and being left on
+  // it must not leave the page blank.
+  settingsTab = "people";
+  state = { businesses: [], spend: {}, settings: {}, you: { name: "Avery", admin: false } };
+  drawSettings();
+  out.push("settings-people-tab-is-gone-for-a-member:" + !tabNames().includes("People"));
+  out.push("settings-falls-back-rather-than-going-blank:" +
+    (tabNames().length > 0 && box.children.length > 1));
+
+  // And the screen itself: the gear is not offered to a member, and somebody who
+  // is on it when they stop being the owner is taken off it.
+  view = "settings"; ownerNav();
+  out.push("settings-gear-hidden-from-a-member:" + gear.hidden);
+  out.push("settings-member-is-moved-off-the-screen:" + (view !== "settings"));
+  state = owner; view = "settings"; ownerNav();
+  out.push("settings-gear-shown-to-the-owner:" + !gear.hidden);
+  out.push("settings-owner-stays-on-the-screen:" + (view === "settings"));
+  // No `you` at all is an older service or a harness, and guessing "member" there
+  // would hide the screen from the one person who has always had it.
+  state = { businesses: [], spend: {}, settings: {} }; view = "settings"; ownerNav();
+  out.push("settings-gear-shown-when-nothing-says-who-you-are:" +
+    (!gear.hidden && view === "settings"));
+
+  nav.innerHTML = ""; view = wasView; settingsTab = wasTab; STAGE = null;
+  Object.assign(controlState, { loaded: false, loading: false });
+}
+
+// Reordering the rail. The gesture is the whole feature: a list that rearranges
+// itself on a slightly long press is a list you stop trusting, so what is
+// checked here is as much what does NOT lift as what does.
+//
+// The rows are given a height by hand. This page carries no stylesheet, and
+// drop positions are arithmetic on a row's height - so without one, every row
+// is an inline-block button sitting beside its neighbours and there is nothing
+// to measure.
+async function reorderChecks() {
+  const wasView = view, wasSel = sel, wasAct = act;
+  let posted = null;
+  act = (action, id, arg) => { posted = { action, id, arg }; return Promise.resolve({ ok: true }); };
+
+  const ag = (id, name) => ({ id, name, job: "does things", operates: "carefully",
+    skills: [], connections: [], grants: [], jobs: [], chat: [] });
+  state = { businesses: [{ name: "acme", label: "Acme",
+    agents: [ag("one", "One"), ag("two", "Two"), ag("three", "Three")] }],
+    workflows: [], capabilities: [], spend: {}, settings: {} };
+  view = "work"; sel = "one"; draw();
+
+  const raillist = document.getElementById("raillist");
+  const rows = () => [...raillist.querySelectorAll(".row[data-agent]")];
+  const order = () => rows().map(r => r.dataset.agent).join(",");
+  const H = 40, STEP = H + 2;              // the 2 is the 1px margin above and below
+  const measure = () => rows().forEach(r => {
+    r.style.display = "block"; r.style.height = H + "px"; r.style.margin = "1px 0";
+  });
+  measure();
+
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const at = (kind, node, y) => node.dispatchEvent(new PointerEvent(kind,
+    { clientY: y, clientX: 20, bubbles: true, button: 0, pointerId: 1, pointerType: "mouse" }));
+  const down = y => at("pointerdown", rows()[0], y);
+  const move = y => at("pointermove", document, y);
+  const up = () => at("pointerup", document, 0);
+  const lifted = () => rows().some(r => r.classList.contains("lifted"));
+
+  // Let go too soon: that was a click, and a click opens an agent.
+  down(100); await wait(HOLD_MS / 3); up();
+  out.push("reorder-a-quick-press-does-not-lift:" + !lifted());
+
+  // A finger that sets off down the list is scrolling it.
+  down(100); move(140); await wait(HOLD_MS + 40);
+  out.push("reorder-a-scroll-does-not-lift:" + !lifted());
+  up();
+
+  // Held still: it comes off the list, and the row lights up.
+  down(100); await wait(HOLD_MS + 40);
+  const held = rows()[0];
+  out.push("reorder-holding-lifts-the-row:" +
+    (held.classList.contains("lifted") && raillist.classList.contains("reordering")));
+
+  // The thirty-second poll must not sweep away something somebody is holding.
+  draw();
+  out.push("reorder-the-poll-cannot-redraw-under-it:" +
+    (rows()[0] === held && held.classList.contains("lifted")));
+
+  // Carried past both its neighbours: they step up into the gap it left.
+  move(100 + 2 * STEP);
+  const after = rows();
+  out.push("reorder-the-others-move-out-of-the-way:" +
+    (after[1].style.transform === `translateY(-${STEP}px)` &&
+     after[2].style.transform === `translateY(-${STEP}px)`));
+
+  // Put down: it is where it was dropped, and the service is told in the same
+  // breath - by business, and as the whole new order.
+  up(); await wait(400);
+  out.push("reorder-it-stays-where-it-was-dropped:" + (order() === "two,three,one"));
+  out.push("reorder-nothing-is-left-lifted:" +
+    (!lifted() && !raillist.classList.contains("reordering")));
+  out.push("reorder-the-service-is-told:" + (!!posted && posted.action === "agent-order" &&
+    posted.id === "acme" && posted.arg === "two,three,one"));
+
+  // Escape puts it back, and says nothing to the service.
+  posted = null; measure();
+  const was = order();
+  down(100); await wait(HOLD_MS + 40); move(100 + 2 * STEP);
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await wait(400);
+  out.push("reorder-escape-puts-it-back:" + (order() === was && posted === null));
+
+  act = wasAct; view = wasView; sel = wasSel;
+}
+
+// The Desk. The screen you land on, and the one that has to be right when you
+// have not looked at the app since yesterday.
+function deskChecks() {
+  const wasView = view, wasAct = act, wasShape = deskShape;
+  let posted = null;
+  act = (action, id, arg) => { posted = { action, id, arg }; return Promise.resolve({ ok: true }); };
+  const mins = n => new Date(Date.now() - n * 60000).toISOString();
+  try { localStorage.removeItem("knockbot:desk-seen"); } catch {}
+  awaySince = null;
+
+  const ag = (id, jobs) => ({ id, name: id[0].toUpperCase() + id.slice(1), job: "works",
+    operates: "", skills: [], connections: [], grants: [], chat: [], routines: [], jobs });
+  state = { spend: { week: 4.18 }, settings: {}, workflows: [], capabilities: [], businesses: [
+    { name: "acme", label: "Acme", agents: [
+      ag("newest", [{ id: "j3", title: "Newest", status: "waiting on you",
+        updated: mins(4), asking: "Newest question?", options: ["A", "B"] }]),
+      ag("gated", [{ id: "j2", title: "Publish it", status: "waiting on you",
+        gate_step: "publish", updated: mins(40), options: [] }]),
+      ag("oldest", [{ id: "j1", title: "Oldest", status: "waiting on you",
+        updated: mins(200), asking: "Oldest question?", options: ["Yes"] },
+        { id: "j0", title: "Finished a while back", status: "done", closed: mins(300) },
+        { id: "jold", title: "Finished last week", status: "done", closed: mins(60 * 24 * 8) },
+        { id: "jr", title: "Still running", status: "running", step: "step 2" }]),
+    ] }] };
+  view = "landing"; draw();
+
+  const body = document.getElementById("body");
+  // Not the ones on their way out, and not the ones inside something on its way
+  // out. patch() fades a removed node rather than yanking it, so for FADE
+  // milliseconds after a redraw the old screen is still in the DOM - wearing
+  // `out` itself, or nested inside the section that is. Counting either is
+  // counting two screens at once.
+  const shown = sel => [...body.querySelectorAll(sel)].filter(n => !n.closest(".out"));
+  const knocks = () => shown(".knock").map(k => k.dataset.k);
+
+  // Longest-waited first. The thing that has been standing there three hours is
+  // the thing to answer, and any other order buries it.
+  out.push("desk-longest-waited-is-first:" +
+    (knocks().join(",") === "knock:j1,knock:j2,knock:j3"));
+  out.push("desk-counts-what-is-waiting:" +
+    /Three\s+are waiting/.test(body.querySelector(".deskgreet").textContent));
+
+  // A question offers its own answers; a gate offers Approve and Refuse. Both
+  // come from the app's own helpers - this screen must never grow a second idea
+  // of what answering looks like.
+  const btnsOf = k => [...body.querySelector(`[data-k="${k}"]`).querySelectorAll(".btn")]
+    .map(b => b.textContent.trim());
+  out.push("desk-a-question-offers-its-own-answers:" +
+    (btnsOf("knock:j1").join(",") === "Yes,Open"));
+  out.push("desk-a-gate-offers-approve-and-refuse:" +
+    (btnsOf("knock:j2").join(",") === "Approve,Refuse,Open"));
+
+  body.querySelector('[data-k="knock:j1"] .btn').click();
+  out.push("desk-answering-from-here-answers-the-job:" +
+    (!!posted && posted.action === "answer" && posted.id === "j1" && posted.arg === "Yes"));
+  posted = null;
+  body.querySelector('[data-k="knock:j2"] .btn').click();
+  out.push("desk-approving-from-here-approves-the-step:" +
+    (!!posted && posted.action === "approve" && posted.id === "j2" && posted.arg === "publish"));
+
+  // Since you've been gone, not since the beginning. Nothing stored is a first
+  // visit, which means a day - so the job that closed last week is not news.
+  const away = () => shown('[data-k^="done:"]').map(n => n.dataset.k);
+  out.push("desk-while-you-were-away-is-only-recent:" + (away().join(",") === "done:j0"));
+  out.push("desk-still-going-lists-what-is-running:" +
+    !!body.querySelector('[data-k="run:jr"]'));
+
+  // The Hall is the same content standing up. One question at a time, and the
+  // rest of the queue is faces.
+  deskShape = "hall"; draw();
+  out.push("desk-the-hall-queues-everybody:" +
+    (shown(".corridor .inline").length === 3));
+  out.push("desk-the-hall-asks-one-at-a-time:" + (knocks().join(",") === "knock:j1"));
+  shown(".corridor .inline")[2].click();
+  out.push("desk-picking-from-the-queue-brings-it-forward:" + (knocks().join(",") === "knock:j3"));
+  deskShape = "board"; draw();
+  out.push("desk-the-board-comes-back:" + (knocks().length === 3 && !shown(".corridor").length));
+
+  // Leaving is what moves the mark. Sitting here reading must not empty the list
+  // under you, and going away and coming back must.
+  const mark = () => { try { return localStorage.getItem("knockbot:desk-seen"); } catch { return null; } };
+  out.push("desk-reading-it-does-not-move-the-mark:" + (mark() === null));
+  view = "work"; sel = "oldest"; draw();
+  out.push("desk-leaving-it-moves-the-mark:" + !!mark());
+  view = "landing"; draw();
+  out.push("desk-coming-back-there-is-nothing-new:" + (away().length === 0));
+
+  act = wasAct; view = wasView; deskShape = wasShape; awaySince = null;
+  try { localStorage.removeItem("knockbot:desk-seen"); } catch {}
+}
+
+// The lit item in the nav is whatever the draw is actually showing.
+//
+// It was not: six call sites each set the class by hand beside their own
+// `view = ...`, and the one path that changes view without a click - the
+// restore after the service updates itself and the app reloads - set neither.
+// That was invisible while index.html happened to hard-code the same screen
+// those restores usually landed on. Adding a new first item moved it, and the
+// next reload lit the wrong thing for everybody.
+function navChecks() {
+  const nav = document.getElementById("nav");
+  const wasNav = nav.innerHTML, wasView = view;
+  nav.innerHTML = ["landing", "work", "agents", "settings"]
+    .map((v, i) => `<button class="navbtn${i === 0 ? " on" : ""}" data-v="${v}"></button>`).join("");
+  const lit = () => [...nav.querySelectorAll(".navbtn.on")].map(b => b.dataset.v).join(",");
+
+  state = { businesses: [], spend: {}, settings: {}, you: { name: "Dale", admin: true } };
+  // Exactly what the reload does: put the view back, then draw. No click.
+  view = "work"; draw();
+  out.push("nav-lights-the-screen-you-are-on:" + (lit() === "work"));
+  view = "landing"; draw();
+  out.push("nav-follows-a-view-change-with-no-click:" + (lit() === "landing"));
+
+  nav.innerHTML = wasNav; view = wasView;
+}
+
+setTimeout(async () => {
+  out.push("gone-removed:" + ![...live.children].some(n => n.dataset.k === "b"));
+  try { await reorderChecks(); } catch (e) { out.push("reorder:threw " + e.message); }
+  try { deskChecks(); } catch (e) { out.push("desk:threw " + e.message); }
+  try { navChecks(); } catch (e) { out.push("nav:threw " + e.message); }
+  document.getElementById("result").textContent = out.join(" | ");
+}, 400);
+</script>

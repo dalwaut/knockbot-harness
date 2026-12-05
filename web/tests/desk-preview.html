@@ -1,0 +1,332 @@
+<!doctype html><meta charset="utf-8">
+<!--
+  Three shapes for the screen you land on. Made-up data, nothing wired.
+
+  This is for deciding what the screen IS, not for keeping. Nothing here is
+  imported by the app: every rule below lives in this file, on the app's own
+  tokens, so that picking one means writing it properly afterwards rather than
+  inheriting a mock-up's shortcuts.
+
+    cd web/tests && cp ../*.js ../style.css . \
+      && chromium --headless=new --no-sandbox --virtual-time-budget=3000 \
+         --window-size=1440,960 --screenshot=hall.png "file://$PWD/desk-preview.html?s=hall"
+
+  ?s= hall | desk | board     (default hall)     phone: --window-size=412,915
+-->
+<link rel="stylesheet" href="style.css">
+<title>KnockBot — the screen you land on</title>
+
+<!-- app.js draws the agents, so the faces here are the real ones, with the real
+     idle animation. Everything else on this page is written below. -->
+<div id="nav"></div><div id="railtitle"></div><div id="raillist"></div><div id="spend"></div>
+<div id="title"></div><div id="sub"></div><div id="headbtns"></div><div id="body"></div>
+<div id="head"><div id="headleft"></div><div id="headmid"></div></div><div id="composer"></div>
+<div id="side"></div><div id="sidetitle"></div><div id="sidebody"></div>
+<button id="closeside"></button><button id="refresh"></button><div id="toast"></div>
+<script>
+  window.fetch = () => new Promise(() => {});      // never answers, never overwrites
+  window.EventSource = function () { return { addEventListener() {} }; };
+</script>
+<script src="app.js"></script>
+
+<style>
+/* app.js needs these ids to exist to start at all. Nothing on this page uses
+   them, so they are taken out of the flow rather than left as an empty band
+   across the top of every screenshot. */
+#railtitle,#raillist,#spend,#title,#sub,#headbtns,#body,#head,#composer,
+#side,#sidetitle,#sidebody,#closeside,#refresh,#toast,#nav{display:none}
+
+/* Only tokens from style.css. If a value is invented here it is because the
+   screen needs something the app has never needed before, and it is commented. */
+body{overflow:auto}
+#shell{display:grid;grid-template-columns:var(--nav) 1fr;height:100vh;height:100dvh}
+#sidebar{background:var(--panel);border-right:1px solid var(--edge);
+  display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:4px}
+#sidebar .navbtn.on{background:var(--card-hi);color:var(--ink)}
+#stage{overflow-y:auto}
+
+/* the switcher, which is not part of any design - it is the page's own chrome */
+#pick{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:9;
+  display:flex;gap:4px;padding:4px;background:var(--panel);
+  border:1px solid var(--edge);border-radius:999px}
+#pick a{padding:6px 14px;border-radius:999px;color:var(--ink-3);
+  text-decoration:none;font-size:12px}
+#pick a.on{background:var(--card-hi);color:var(--ink)}
+
+/* ---- things all three share ------------------------------------------- */
+.greet{font-size:22px;font-weight:600;letter-spacing:-.01em;margin:0}
+.greet .count{color:var(--accent)}
+.since{color:var(--ink-3);font-size:12px;margin:6px 0 0}
+.question{font-size:15px;line-height:1.5;margin:0}
+.answers{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.answer{font-family:inherit;font-size:13px;padding:7px 14px;border-radius:6px;background:var(--card-hi);
+  border:1px solid var(--edge);font-size:13px}
+.answer.go{background:var(--accent);border-color:var(--accent);color:#0b0b0c;font-weight:600}
+.waited{font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--ink-3)}
+.waited.long{color:var(--warn)}
+.agname{font-weight:600}
+.biztag{color:var(--ink-3);font-weight:400}
+.quiet-line{display:flex;gap:10px;align-items:baseline;padding:7px 0;
+  border-bottom:1px solid var(--edge);font-size:13px;color:var(--ink-2)}
+.quiet-line:last-child{border-bottom:0}
+.quiet-line .t{color:var(--ink-3);font-size:12px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;flex:none;width:44px}
+.pip{width:6px;height:6px;border-radius:50%;flex:none}
+.pip.run{background:var(--accent);animation:breathe 1.8s ease-in-out infinite}
+.pip.ok{background:var(--ok)}
+.pip.bad{background:var(--bad)}
+.foot{color:var(--ink-3);font-size:12px;margin-top:22px}
+
+/* ---- A. THE HALL ------------------------------------------------------- */
+/* They queue. The line recedes down the corridor - nearer is larger and
+   brighter - and whoever is at the front is at your desk with their question
+   open. Answering pulls the next one forward. */
+.hall{padding:40px 44px 96px;max-width:1080px;margin:0 auto}
+.corridor{display:flex;align-items:flex-end;gap:30px;margin:36px 0 0;
+  padding-bottom:22px;border-bottom:1px solid var(--edge)}
+.inline{display:flex;flex-direction:column;align-items:center;gap:9px;
+  transition:opacity var(--fast)}
+.inline .nm{font-size:12px;font-weight:600;white-space:nowrap}
+.inline .wt{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.inline.front .wt{color:var(--warn)}
+/* the one at the desk stands on something; the rest are just standing */
+.inline.front .stand{padding:6px;border-radius:50%;background:var(--card);
+  box-shadow:inset 0 0 0 1px var(--accent)}
+.hall .after{color:var(--ink-3);font-size:12px;padding-bottom:30px}
+.atdesk{display:flex;gap:20px;align-items:flex-start;margin-top:30px}
+.atdesk .bubble{flex:1;min-width:0;background:var(--card);border:1px solid var(--edge);
+  border-radius:14px;padding:20px 22px;position:relative}
+/* a tail, so it is somebody speaking to you rather than a card about them */
+.atdesk .bubble:before{content:"";position:absolute;left:-7px;top:24px;width:12px;height:12px;
+  background:var(--card);border-left:1px solid var(--edge);border-bottom:1px solid var(--edge);
+  transform:rotate(45deg)}
+.atdesk .head{display:flex;gap:10px;align-items:baseline;margin-bottom:10px}
+.hallcols{display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:44px;
+  padding-top:30px;border-top:1px solid var(--edge)}
+
+/* ---- B. THE DESK ------------------------------------------------------- */
+/* Things laid out on a surface. What needs you is in the middle where your
+   hands are; what merely happened is off to the side. */
+.desk{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:52px;
+  padding:40px 44px 96px;max-width:1240px;margin:0 auto}
+.slips{display:flex;flex-direction:column;gap:14px;margin-top:26px}
+.slip{background:var(--card);border:1px solid var(--edge);border-radius:10px;
+  padding:18px 20px;display:flex;gap:16px}
+.slip.first{border-color:#33313f;background:var(--card-hi)}
+.slip .body{flex:1;min-width:0}
+.slip .head{display:flex;gap:10px;align-items:baseline;margin-bottom:7px}
+.aside h3{font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--ink-3);margin:0 0 10px}
+.aside section{margin-bottom:34px}
+.big{font-size:20px;font-weight:600}
+
+/* ---- C. THE BOARD ------------------------------------------------------ */
+/* One column, read top to bottom. No panels, no boxes - the rules do the
+   separating, and the air does the rest. */
+.board{max-width:720px;margin:0 auto;padding:56px 24px 110px}
+.board section{margin-top:44px}
+.board h3{font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--ink-3);margin:0 0 4px}
+.knock{display:flex;gap:16px;padding:20px 0;border-bottom:1px solid var(--edge)}
+.knock:last-of-type{border-bottom:0}
+.knock .body{flex:1;min-width:0}
+.knock .head{display:flex;gap:10px;align-items:baseline;margin-bottom:6px}
+@media (max-width:900px){
+  .desk,.hallcols{grid-template-columns:1fr;gap:34px}
+  .hall,.desk{padding:26px 18px 96px}
+  .queue{flex-wrap:wrap;gap:14px}
+  .atdesk{flex-direction:column;gap:14px}
+  .atdesk .bubble:before{display:none}
+}
+</style>
+
+<div id="shell">
+  <nav id="sidebar">
+    <div style="margin-bottom:10px"><svg width="24" height="24" viewBox="0 0 100 100">
+      <rect x="12" y="16" width="76" height="68" rx="24" fill="#7c6cf5"/>
+      <rect x="34" y="40" width="10" height="22" rx="5" fill="#0b0b0c"/>
+      <rect x="56" y="40" width="10" height="22" rx="5" fill="#0b0b0c"/></svg></div>
+    <button class="navbtn on" title="the new screen">⌸</button>
+    <button class="navbtn" title="Work">▤</button>
+    <button class="navbtn" title="Agents">◍</button>
+    <button class="navbtn" title="Workflows">⑂</button>
+    <button class="navbtn" title="Skills">⚿</button>
+    <button class="navbtn" title="Businesses">⌂</button>
+  </nav>
+  <div id="stage"></div>
+</div>
+
+<div id="pick">
+  <a href="?s=hall">A · The Hall</a>
+  <a href="?s=desk">B · The Desk</a>
+  <a href="?s=board">C · The Board</a>
+</div>
+
+<script>
+// ------------------------------------------------------------------ the data
+const AG = {
+  scout:     { name: "Scout",     biz: "Visit Vela", look: { colour: "#e8734a", shape: 9,  eyes: 4 } },
+  ledger:    { name: "Ledger",    biz: "D&C Home",         look: { colour: "#3d9bf5", shape: 3,  eyes: 2 } },
+  poster:    { name: "Poster",    biz: "Boxwood",        look: { colour: "#8b6fe8", shape: 2,  eyes: 6 } },
+  concierge: { name: "Concierge", biz: "D&C Home",         look: { colour: "#35c48f", shape: 10, eyes: 3 } },
+  sentry:    { name: "Sentry",    biz: "Boxwood",        look: { colour: "#d9a83c", shape: 13, eyes: 1 } },
+};
+const WAITING = [
+  { who: "scout", waited: "2h 14m", long: true,
+    question: "Two events clash on the 14th — the Chili Cook-off and the Boat Parade both say 6pm. Which one leads the newsletter?",
+    opts: ["Chili Cook-off", "Boat Parade", "Both, side by side"] },
+  { who: "ledger", waited: "51m",
+    question: "Invoice 2291 for Jordan Lee is 31 days late. Second reminder, or leave it?",
+    opts: ["Send the reminder", "Leave it"] },
+  { who: "poster", waited: "12m", gate: "publish",
+    question: "The Tuesday post is written and reads well. Publishing is the next step.",
+    opts: ["Approve", "Read it first", "Refuse"] },
+  { who: "concierge", waited: "4m",
+    question: "A guest asked to move the Thursday booking to Saturday. The room is free.",
+    opts: ["Move it", "Ask them to call"] },
+];
+const AWAY = [
+  { t: "07:41", who: "sentry", d: "ok",  text: "Cleared 41 spam comments and blocked 3 addresses." },
+  { t: "06:12", who: "poster", d: "ok",  text: "Published “What a fleet actually costs”." },
+  { t: "04:30", who: "ledger", d: "bad", text: "Could not reach QuickBooks — gave up after four tries." },
+  { t: "23:50", who: "scout",  d: "ok",  text: "Found 6 new events, 2 of them worth a listing." },
+];
+const RUNNING = [
+  { who: "sentry", text: "Weekly plugin sweep across 9 sites", meta: "step 4 of 7 · $0.31" },
+  { who: "scout",  text: "Writing up the Chili Cook-off listing", meta: "step 2 of 5 · $0.08" },
+];
+const esc2 = s => (s || "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const face = (id, size, anim) => icon(id, size, AG[id].look, anim || "anim-idle");
+const nameOf = w => `<span class="agname">${AG[w].name}</span> <span class="biztag">· ${AG[w].biz}</span>`;
+const answers = o => `<div class="answers">${o.map((t, i) =>
+  `<button class="answer${i === 0 ? " go" : ""}">${esc2(t)}</button>`).join("")}</div>`;
+const waitedTag = w => `<span class="waited${w.long ? " long" : ""}">waiting ${w.waited}</span>`;
+
+const awayList = () => AWAY.map(a =>
+  `<div class="quiet-line"><span class="t">${a.t}</span>
+   <span class="pip ${a.d}" style="margin-top:6px"></span>
+   <span>${esc2(a.text)} <span style="color:var(--ink-3)">— ${AG[a.who].name}</span></span></div>`).join("");
+const runList = () => RUNNING.map(r =>
+  `<div class="quiet-line"><span class="pip run" style="margin-top:6px"></span>
+   <span>${esc2(r.text)}<br><span style="color:var(--ink-3);font-size:12px">${AG[r.who].name} · ${r.meta}</span></span></div>`).join("");
+
+// --------------------------------------------------------------- A. the hall
+function hall() {
+  const front = WAITING[0];
+  // Nearer is larger and brighter. Four sizes rather than a transform, because
+  // an agent scaled down is a blurry agent and these are drawn, not photographed.
+  const size = [64, 50, 44, 40], fade = [1, .58, .46, .38];
+  return `<div class="hall">
+    <h1 class="greet">Morning, Dale. <span class="count">Four</span> are waiting.</h1>
+    <p class="since">You were away 14 hours. Nothing failed that has not already been tried again.</p>
+
+    <div class="corridor">
+      ${WAITING.map((w, i) => `<div class="inline${i ? "" : " front"}"
+         style="opacity:${fade[i] || .34}" title="${AG[w.who].name} — waiting ${w.waited}">
+        <div class="stand">${face(w.who, size[i] || 38)}</div>
+        <div class="nm">${AG[w.who].name}</div>
+        <div class="wt">${w.waited}</div>
+      </div>`).join("")}
+      <div class="after">and that is the whole queue</div>
+    </div>
+
+    <div class="atdesk">
+      <div>${face(front.who, 40)}</div>
+      <div class="bubble">
+        <div class="head">${nameOf(front.who)} ${waitedTag(front)}</div>
+        <p class="question">${esc2(front.question)}</p>
+        ${answers(front.opts)}
+      </div>
+    </div>
+
+    <div class="hallcols">
+      <section>
+        <h3 class="label" style="margin:0 0 10px">Since you've been gone</h3>
+        ${awayList()}
+      </section>
+      <section>
+        <h3 class="label" style="margin:0 0 10px">On now</h3>
+        ${runList()}
+        <p class="foot">$4.18 this week · nothing is stuck</p>
+      </section>
+    </div>
+  </div>`;
+}
+
+// --------------------------------------------------------------- B. the desk
+function desk() {
+  return `<div class="desk">
+    <div>
+      <h1 class="greet">Four agents need you.</h1>
+      <p class="since">Longest has been waiting 2h 14m.</p>
+      <div class="slips">
+        ${WAITING.map((w, i) => `<div class="slip${i === 0 ? " first" : ""}">
+          <div>${face(w.who, 40)}</div>
+          <div class="body">
+            <div class="head">${nameOf(w.who)} ${waitedTag(w)}</div>
+            <p class="question" style="font-size:14px">${esc2(w.question)}</p>
+            ${answers(w.opts)}
+          </div></div>`).join("")}
+      </div>
+      <p class="foot">Nothing else is waiting on you.</p>
+    </div>
+
+    <div class="aside">
+      <section>
+        <h3>Since you've been gone</h3>
+        <p class="since" style="margin:0 0 8px">14 hours</p>
+        ${awayList()}
+      </section>
+      <section>
+        <h3>On now</h3>
+        ${runList()}
+      </section>
+      <section>
+        <h3>This week</h3>
+        <div class="big">$4.18</div>
+        <p class="since" style="margin:4px 0 0">of $40 · 11 jobs finished, 1 failed</p>
+      </section>
+    </div>
+  </div>`;
+}
+
+// -------------------------------------------------------------- C. the board
+function board() {
+  return `<div class="board">
+    <h1 class="greet">Four are waiting.</h1>
+    <p class="since">You were away 14 hours. $4.18 spent, 11 jobs finished, one failed and gave up.</p>
+
+    <section>
+      <h3>At your desk</h3>
+      ${WAITING.map(w => `<div class="knock">
+        <div>${face(w.who, 36)}</div>
+        <div class="body">
+          <div class="head">${nameOf(w.who)} ${waitedTag(w)}</div>
+          <p class="question" style="font-size:14px">${esc2(w.question)}</p>
+          ${answers(w.opts)}
+        </div></div>`).join("")}
+    </section>
+
+    <section>
+      <h3>While you were away</h3>
+      ${awayList()}
+    </section>
+
+    <section>
+      <h3>Still going</h3>
+      ${runList()}
+    </section>
+
+    <p class="foot">That is everything. Nothing else needs you.</p>
+  </div>`;
+}
+
+const which = new URLSearchParams(location.search).get("s") || "hall";
+document.getElementById("stage").innerHTML =
+  ({ hall, desk, board }[which] || hall)();
+for (const a of document.querySelectorAll("#pick a")) {
+  a.classList.toggle("on", a.getAttribute("href") === "?s=" + which);
+}
+document.title = "KnockBot — " + which;
+</script>

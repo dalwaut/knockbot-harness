@@ -1,0 +1,55 @@
+{
+  "id": "Boxwood-ideas-post",
+  "name": "Boxwood post, from the ideas list",
+  "description": "Pick a topic from the vault's idea list, draft it, show Dale, and on his approval publish it to boxwood.example \u2014 then record it in the vault with its live link.",
+  "project": "Boxwood",
+  "bindings": {
+    "ideas": "Boxwood Post Ideas.md",
+    "published_log": "Boxwood Published Posts.md",
+    "site": "https://boxwood.example",
+    "blog_path": "/blog",
+    "table": "blog_posts",
+    "connection": "bb-supabase"
+  },
+  "result": {
+    "requirement": "A row in {table} with published = true, and two vault files updated: the chosen idea marked as published in {ideas}, and a new entry at the top of the Published section of {published_log} carrying the live URL, the idea it came from and this job's id. The last thing reported is the full link, {site}{blog_path}/<slug>. Nothing is published before Dale has seen the draft and said yes. The row's title, slug, excerpt and tags come from draft.meta.json unchanged.",
+    "examples": [
+      "### The deploy succeeded. The old code kept serving.\n- **Live:** https://boxwood.example/blog/the-deploy-succeeded-the-old-code-kept-serving\n- **From idea:** The deploy succeeded. The old code kept serving.\n- **Job:** t0031 \u00b7 published 2026-09-14\n- **Covers:** why `systemctl enable --now` is a no-op on a running service, and what to do instead."
+    ]
+  },
+  "steps": [
+    {
+      "id": "shortlist",
+      "skill": "read-post-ideas",
+      "do": "Read {ideas}. Skip anything already marked drafted or published, anything on HOLD, and anything whose Scrub line names a hole still open.\n\nThen read offered.json in your own folder - the one named in the prompt as outliving this job. If it is not there yet, treat it as empty. It maps an idea's headline to how many times it has been put in front of Dale and when it was last offered.\n\nChoose four or five to offer, and do NOT simply pick the same strongest ones again:\n  - anything offered 3 or more times goes last, and only if there is nothing else;\n  - prefer ideas never offered, then the ones offered longest ago;\n  - keep at least two that have never been shown, if two exist;\n  - order what you do offer by strength, best first.\n\nAfter choosing, write offered.json back with each offered headline's count incremented and today's date against it, keeping every other entry as it was. If Dale asks to see more options, that file is how you know which ones he has already turned down.",
+      "decide": "Which have a real surprise in them, a clean scrub, and a takeaway a stranger could use - and which has he not already seen twice? Progress is not a post, and neither is the same shortlist again.",
+      "checkpoint": true,
+      "ask": "Which topic should this post be? Each option on its own line, numbered, with its one-line hook. Say which you would pick and why.",
+      "next": "draft"
+    },
+    {
+      "id": "draft",
+      "skill": "draft-post",
+      "do": "Write the full post in the site's voice: short, lead with the symptom, name the cause plainly, end with what to do instead. Save the body as draft.md with NO front matter and no title heading - the body only.\n\nSave the fields separately as draft.meta.json, exactly this shape and nothing else:\n{\n  \"title\": \"Sentence case, no trailing full stop, under 70 characters\",\n  \"slug\": \"lower-case-words-joined-by-hyphens, from the title, no dates\",\n  \"excerpt\": \"One or two sentences. What a reader gets. No markdown.\",\n  \"tags\": [\"three-to-five\", \"lower-case\", \"hyphenated\"]\n}\n\nApply the idea's Scrub line before showing any of it. These four fields go straight into the table, so a wrong one is a wrong post: check the slug is derived from the title you actually wrote, not an earlier draft's.",
+      "next": "publish"
+    },
+    {
+      "id": "publish",
+      "skill": "publish-post",
+      "approval": "required",
+      "do": "Insert into {table} using {connection}: title, slug, body, excerpt and tags read from draft.meta.json and draft.md exactly as they are, with published = true and published_at set to now. Read the table's columns first. Do not rewrite the fields - they are what was approved.",
+      "next": "record",
+      "on_changes": "draft"
+    },
+    {
+      "id": "record",
+      "skill": "update-vault",
+      "do": "Two vault edits, both in the Boxwood agents folder. In {ideas}, mark the chosen entry's State as published with today's date. In {published_log}, add a new block at the top of the Published section in the shape given there: title, live URL, the idea it came from, this job's id and date, and one line on what a reader gets. Do not touch any other entry.",
+      "next": "report"
+    },
+    {
+      "id": "report",
+      "report": "Give Dale the full live link, {site}{blog_path}/<slug>, on its own line, and say which two vault files were updated."
+    }
+  ]
+}

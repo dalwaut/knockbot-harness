@@ -1,0 +1,49 @@
+{
+  "id": "selftest-workflow",
+  "name": "Engine selftest",
+  "description": "Proves the workflow engine end to end without touching anything real: every step works on invented data inside the job folder.",
+  "tool": true,
+  "bindings": {
+    "topic": "a fictional lemonade stand"
+  },
+  "result": {
+    "requirement": "Three files in the job folder: ideas.md, chosen.md and final.md. final.md holds one short paragraph about {topic}, revised at least once. Nothing outside the job folder is read or written.",
+    "examples": [
+      "final.md: 'The stand opens at seven because the commuters go past at half past. Lemons come from the corner shop, which is the whole margin problem in one sentence.' Two or three sentences, plain, no headings."
+    ]
+  },
+  "steps": [
+    {
+      "id": "ideas",
+      "do": "Invent three one-line ideas for a short paragraph about {topic}. Write them to ideas.md. Invent everything - do not read anything outside this folder.",
+      "decide": "Which three are most different from each other?",
+      "next": "pick"
+    },
+    {
+      "id": "pick",
+      "checkpoint": true,
+      "ask": "Three ideas are in ideas.md. Which one should I write - 1, 2 or 3?",
+      "next": "write"
+    },
+    {
+      "id": "write",
+      "do": "Write the chosen idea as one short paragraph in final.md, and note the choice in chosen.md.",
+      "next": "review"
+    },
+    {
+      "id": "review",
+      "loop": {
+        "show": "final.md, and what changed since the last round",
+        "until": "Dale says it is done",
+        "revise": "write",
+        "max_rounds": 3,
+        "on_exhausted": "stop and say the paragraph is not converging"
+      },
+      "next": "finish"
+    },
+    {
+      "id": "finish",
+      "report": "final.md is written and agreed. Nothing outside the job folder was touched."
+    }
+  ]
+}

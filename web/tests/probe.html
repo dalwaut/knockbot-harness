@@ -1,0 +1,76 @@
+<!doctype html><meta charset="utf-8">
+<!--
+  The other test drives the viewer against made-up state. This one drives the
+  REAL app.js against the RUNNING service and its real jobs, which is the only
+  way to answer "is it actually doing that on my machine".
+
+  Run it:
+    cd web/tests && curl -s http://127.0.0.1:8787/app.js > app.js \
+      && curl -s http://127.0.0.1:8787/style.css > style.css
+    python3 -m http.server 8125 --bind 127.0.0.1 &
+    chromium --headless=new --no-sandbox --disable-web-security \
+      --user-data-dir=/tmp/chromeprobe --virtual-time-budget=8000 \
+      --dump-dom http://127.0.0.1:8125/probe.html | grep -o 'id="result">[^<]*'
+
+  --disable-web-security is why this needs its own throwaway profile: the page
+  is served from another port and has to call the service directly. The event
+  stream is stubbed for one reason only - it never ends, so --dump-dom would
+  wait for ever.
+-->
+<link rel="stylesheet" href="style.css">
+<div id="nav"></div><div id="railtitle"></div><div id="raillist"></div><div id="spend"></div>
+<h1 id="title"></h1><p id="sub"></p><div id="headbtns"></div><div id="body"></div>
+<div id="composer"></div><div id="app"></div><div id="side"></div><div id="sidetitle"></div><div id="sidebody"></div>
+<button id="closeside"></button><button id="refresh"></button><div id="toast"></div>
+<div id="result">running</div>
+<script>
+  window.onerror = (m, s, l) => { document.getElementById("result").textContent = "ERROR " + m + " @" + l; };
+  // Real state from the real service; only the event stream is stubbed, because
+  // a stream that never ends means a page that never finishes loading.
+  window.EventSource = function () { return { addEventListener() {}, set onopen(f) { f(); } }; };
+  // This page is served from a different port, so point the app's calls at the
+  // real service. Everything else is the real app, unmodified.
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (u, o) => realFetch(String(u).startsWith("/") ? "http://127.0.0.1:8787" + u : u, o);
+</script>
+<script src="app.js"></script>
+<script>
+const out = [];
+const pane = document.getElementById("body");
+pane.style.cssText = "height:320px;overflow-y:auto";
+setTimeout(async () => {
+  try {
+    await load(true);
+    view = "work"; lastChatFor = ""; draw();
+    const msgs = pane.querySelectorAll(".msg").length;
+    const gap = pane.scrollHeight - pane.scrollTop - pane.clientHeight;
+    out.push("real-chat-messages=" + msgs);
+    // Nothing in the thread may sit underneath the box you type in.
+    const comp = document.getElementById("composer").getBoundingClientRect();
+    const last = [...pane.querySelectorAll(".msg")].pop();
+    const lastBox = last ? last.getBoundingClientRect() : null;
+    out.push("last-message-clear-of-input=" +
+      (!lastBox || lastBox.bottom <= comp.top + 1) +
+      " (msg ends " + Math.round(lastBox ? lastBox.bottom : 0) +
+      ", box starts " + Math.round(comp.top) + ")");
+    out.push("scrolled-to-bottom=" + (gap < 5) + " (gap " + Math.round(gap) + "px)");
+
+    // The real draft, through the real renderer.
+    const job = agents().flatMap(a => a.jobs || []).find(j => (j.files || []).includes("draft.md"));
+    if (job) {
+      const r = await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "read", id: job.id, arg: "draft.md" }) });
+      const md = renderFile("draft.md", await r.text());
+      out.push("md-kind=" + md.kind);
+      out.push("md-html=" + md.html.slice(0, 220).replace(/</g, "‹").replace(/\n/g, "⏎"));
+      const r2 = await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "read", id: job.id, arg: "draft.meta.json" }) });
+      const js = renderFile("draft.meta.json", await r2.text());
+      out.push("json-coloured=" + (js.html.includes('c-key') && js.html.includes('c-str')));
+      out.push("sample=" + js.html.slice(0, 90).replace(/</g, "‹"));
+    } else out.push("no-job-with-draft");
+    out.push("build=" + (state.build || "none"));
+  } catch (e) { out.push("threw:" + e.message); }
+  document.getElementById("result").textContent = out.join(" | ");
+}, 200);
+</script>

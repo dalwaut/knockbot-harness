@@ -1,0 +1,63 @@
+{
+  "id": "workshop-post",
+  "name": "Workshop post from the vault",
+  "description": "Look through what Dale has built lately, suggest posts, draft the one he picks, and stage it unpublished on the site.",
+  "project": "Boxwood",
+  "bindings": {
+    "notes": "~/Vault/Projects",
+    "since_days": 14,
+    "site": "Boxwood",
+    "supabase_project": "aggxspqzerfimqzkjgct",
+    "table": "blog_posts"
+  },
+  "result": {
+    "requirement": "A row in blog_posts with published = false, holding title, slug, body, excerpt and tags. Dale flips published himself. Nothing is ever inserted already live.",
+    "examples": [
+      "Title: 'A deploy that reported success and served the old code'. Body opens with the symptom, names the one-line cause (systemctl enable --now is a no-op on a running service), ends with what to do instead. ~400 words.",
+      "Title: 'The local test that proves nothing'. About a tunnel URL resolving to a private address from inside the tailnet. Short, one code block, one takeaway."
+    ]
+  },
+  "steps": [
+    {
+      "id": "gather",
+      "skill": "read-vault-notes",
+      "do": "Read the notes changed in the last {since_days} days. For each, find the surprise: the thing that cost time, misled someone, or turned out to be the opposite of what was expected.",
+      "decide": "Which of these has a real surprise in it, and which is only progress? Progress is not a post.",
+      "next": "shortlist"
+    },
+    {
+      "id": "shortlist",
+      "checkpoint": true,
+      "ask": "Here are {n} candidates, each with its one-line hook and why it earns a post. Which do you want written?",
+      "next": "draft"
+    },
+    {
+      "id": "draft",
+      "skill": "draft-post",
+      "do": "Write the post in the site's voice: 'short posts on what I'm building, what broke, and what I'm still figuring out. Mostly engineering, occasionally meta.' Lead with the symptom, name the cause plainly, end with what to do instead.",
+      "next": "review"
+    },
+    {
+      "id": "review",
+      "loop": {
+        "show": "the draft, and what changed since last round",
+        "until": "Dale says it is ready",
+        "revise": "draft",
+        "max_rounds": 5,
+        "on_exhausted": "stop and say the draft is not converging"
+      },
+      "next": "stage"
+    },
+    {
+      "id": "stage",
+      "skill": "create-blog-post",
+      "approval": "required",
+      "do": "Insert into {table} with published = false. Set title, slug, body, excerpt, tags.",
+      "next": "done"
+    },
+    {
+      "id": "done",
+      "report": "The post is staged unpublished at {site}. Here is the slug and where to flip it live."
+    }
+  ]
+}
