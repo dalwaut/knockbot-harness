@@ -166,19 +166,19 @@ def selftest():
     with tempfile.TemporaryDirectory() as tmp:
         WORKSPACES = os.path.join(tmp, "workspaces")
 
-        root = project_root("Boxwood")
+        root = project_root("boxwood")
         check("project tree created",
               all(os.path.isdir(os.path.join(root, d)) for d in ("shared", "agents", "jobs")))
 
-        home = agent_home("Boxwood", "ledger")
+        home = agent_home("boxwood", "ledger")
         check("agent gets its own folder inside the project", home.startswith(root))
 
         # containment
-        ok = resolve("Boxwood", "shared/october.csv")
+        ok = resolve("boxwood", "shared/october.csv")
         check("a normal path resolves inside the project", ok.startswith(os.path.realpath(root)))
         for bad in ("../vela/shared/secret.csv", "../../etc/passwd", "/etc/passwd"):
             try:
-                resolve("Boxwood", bad)
+                resolve("boxwood", bad)
                 check(f"refuses {bad}", False, "it was allowed")
             except OutsideWorkspace:
                 check(f"refuses {bad}", True)
@@ -188,7 +188,7 @@ def selftest():
         os.makedirs(outside, exist_ok=True)
         os.symlink(outside, os.path.join(root, "shared", "escape"))
         try:
-            resolve("Boxwood", "shared/escape/loot.txt")
+            resolve("boxwood", "shared/escape/loot.txt")
             check("refuses a symlink pointing out of the project", False, "it was allowed")
         except OutsideWorkspace:
             check("refuses a symlink pointing out of the project", True)
@@ -196,13 +196,13 @@ def selftest():
         # a project cannot see another project's files
         project_root("vela")
         try:
-            resolve("vela", "../Boxwood/shared/october.csv")
+            resolve("vela", "../boxwood/shared/october.csv")
             check("one business cannot reach another's workspace", False, "it was allowed")
         except OutsideWorkspace:
             check("one business cannot reach another's workspace", True)
 
         # job working copies
-        job = job_workspace("Boxwood", "t0001", "# Chase invoices\n\nDrafts only.\n")
+        job = job_workspace("boxwood", "t0001", "# Chase invoices\n\nDrafts only.\n")
         check("job workspace is a git repo", os.path.isdir(os.path.join(job, ".git")))
         check("the brief is committed", "BRIEF.md" in git(job, "ls-files").stdout)
 
@@ -224,7 +224,7 @@ def selftest():
         check("a bad commit can be rolled back",
               not os.path.exists(os.path.join(job, "draft.md")))
 
-        again = job_workspace("Boxwood", "t0001")
+        again = job_workspace("boxwood", "t0001")
         check("reopening a job returns the same copy, not a fresh one", again == job)
 
     print(f"\n{'ALL PASS' if not fails else str(fails) + ' FAILURE(S)'}")

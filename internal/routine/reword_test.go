@@ -26,7 +26,7 @@ func bookWith(t *testing.T, rs ...Routine) (*Book, []string) {
 
 func weekly() Routine {
 	return Routine{
-		ID: "r004", Agent: "analytics", Project: "Boxwood",
+		ID: "r004", Agent: "analytics", Project: "boxwood",
 		Title: "Weekly traffic summary", Details: "Everything, in detail.",
 		Schedule: "every Monday 08:00", Enabled: true,
 	}

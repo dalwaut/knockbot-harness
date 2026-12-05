@@ -7,7 +7,7 @@
 
 ```
 ~/.local/share/knockbot/workspaces/
-  Boxwood/
+  boxwood/
     shared/            files the bots on this business hand each other
     agents/ledger/     one bot's own scratch space
     jobs/t0001/        one job's working copy

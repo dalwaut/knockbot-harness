@@ -58,7 +58,7 @@ func TestAScopedDefaultStaysInItsBusiness(t *testing.T) {
 
 	theirs := a.newAgent("bbwriter", "BB Writer", "write", "ask first", "bb")
 	if hasString(theirs.Grants, "telegram") {
-		t.Errorf("Boxwood's agent was handed a capability scoped to vela: %v", theirs.Grants)
+		t.Errorf("boxwood's agent was handed a capability scoped to vela: %v", theirs.Grants)
 	}
 }
 

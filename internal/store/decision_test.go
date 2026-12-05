@@ -16,7 +16,7 @@ func open(t *testing.T) *Store {
 
 func asked(t *testing.T, s *Store, decides string, options ...string) Task {
 	t.Helper()
-	task, err := s.AddTask(Task{Agent: "overseer", Project: "Boxwood", Title: "Watch"})
+	task, err := s.AddTask(Task{Agent: "overseer", Project: "boxwood", Title: "Watch"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func TestAReplyCannotMakeARunningCommandTaskClaimable(t *testing.T) {
 // has - a ledger job closed and then answered on is not a loaded gun.
 func TestAnsweringAFinishedOrdinaryJobStillReopensIt(t *testing.T) {
 	s := open(t)
-	task, err := s.AddTask(Task{Agent: "ledger", Project: "Boxwood",
+	task, err := s.AddTask(Task{Agent: "ledger", Project: "boxwood",
 		Title: "Chase invoices", Status: StatusDone})
 	if err != nil {
 		t.Fatal(err)

@@ -18,7 +18,7 @@ func book(t *testing.T) *Book {
 // still unanswered next week.
 func TestAFindingSurvivesTheStepThatWroteIt(t *testing.T) {
 	b := book(t)
-	got, err := b.Add("overwatch", "Boxwood", good())
+	got, err := b.Add("overwatch", "boxwood", good())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestAFindingSurvivesTheStepThatWroteIt(t *testing.T) {
 	if len(all) != 1 || all[0].Ref != got.Ref {
 		t.Fatalf("reopening lost it: %+v", all)
 	}
-	if all[0].Agent != "overwatch" || all[0].Business != "Boxwood" {
+	if all[0].Agent != "overwatch" || all[0].Business != "boxwood" {
 		t.Errorf("who found it and where was not kept: %+v", all[0])
 	}
 }
@@ -44,7 +44,7 @@ func TestReferencesDoNotCollide(t *testing.T) {
 	b := book(t)
 	seen := map[string]bool{}
 	for i := 0; i < 5; i++ {
-		f, err := b.Add("overwatch", "Boxwood", good())
+		f, err := b.Add("overwatch", "boxwood", good())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,7 +61,7 @@ func TestTheBookRefusesAnUndecidableFinding(t *testing.T) {
 	b := book(t)
 	bad := good()
 	bad.Choice = ""
-	if _, err := b.Add("overwatch", "Boxwood", bad); err == nil {
+	if _, err := b.Add("overwatch", "boxwood", bad); err == nil {
 		t.Error("a finding with no question was stored")
 	}
 	if len(b.All()) != 0 {
@@ -73,8 +73,8 @@ func TestTheBookRefusesAnUndecidableFinding(t *testing.T) {
 // one an agent is told about so it does not report the same fault twice.
 func TestOpenIsTheUnansweredOnes(t *testing.T) {
 	b := book(t)
-	one, _ := b.Add("overwatch", "Boxwood", good())
-	two, _ := b.Add("overwatch", "Boxwood", good())
+	one, _ := b.Add("overwatch", "boxwood", good())
+	two, _ := b.Add("overwatch", "boxwood", good())
 
 	if n := len(b.Open("")); n != 2 {
 		t.Fatalf("%d open, want 2", n)
@@ -97,7 +97,7 @@ func TestOpenIsTheUnansweredOnes(t *testing.T) {
 // again: free text that reads like a decision and gates nothing.
 func TestAnAnswerMustBeOneOfTheOptions(t *testing.T) {
 	b := book(t)
-	f, _ := b.Add("overwatch", "Boxwood", good())
+	f, _ := b.Add("overwatch", "boxwood", good())
 	if err := b.Answer(f.Ref, "do whatever you think"); err == nil {
 		t.Error("a finding was answered with something nobody offered")
 	}
@@ -110,7 +110,7 @@ func TestAnAnswerMustBeOneOfTheOptions(t *testing.T) {
 // Boxwood should not be shown Vela's.
 func TestOpenCanBeNarrowedToOneBusiness(t *testing.T) {
 	b := book(t)
-	if _, err := b.Add("overwatch", "Boxwood", good()); err != nil {
+	if _, err := b.Add("overwatch", "boxwood", good()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.Add("scout", "vela", good()); err != nil {

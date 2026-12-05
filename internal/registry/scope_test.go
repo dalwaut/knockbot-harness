@@ -31,11 +31,11 @@ func scoped(t *testing.T) *Registry {
 // running service also writes.
 func TestACapabilityCanBeNarrowedToOneBusiness(t *testing.T) {
 	r := scoped(t)
-	if err := r.SetScope("research-market", []string{"Boxwood"}); err != nil {
+	if err := r.SetScope("research-market", []string{"boxwood"}); err != nil {
 		t.Fatal(err)
 	}
 	c := r.Find("research-market")
-	if len(c.Projects) != 1 || c.Projects[0] != "Boxwood" {
+	if len(c.Projects) != 1 || c.Projects[0] != "boxwood" {
 		t.Fatalf("projects = %v", c.Projects)
 	}
 	// Reopened from disk, because a change that is not saved is not a change.
@@ -51,7 +51,7 @@ func TestACapabilityCanBeNarrowedToOneBusiness(t *testing.T) {
 // And to more than one.
 func TestACapabilityCanBeScopedToSeveral(t *testing.T) {
 	r := scoped(t)
-	if err := r.SetScope("research-market", []string{"Boxwood", "vela"}); err != nil {
+	if err := r.SetScope("research-market", []string{"boxwood", "vela"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.Find("research-market").Projects; len(got) != 2 {
@@ -63,7 +63,7 @@ func TestACapabilityCanBeScopedToSeveral(t *testing.T) {
 // explicit empty list rather than being what happens when you pass nothing by mistake.
 func TestWideningToEveryBusinessIsExplicit(t *testing.T) {
 	r := scoped(t)
-	if err := r.SetScope("research-market", []string{"Boxwood"}); err != nil {
+	if err := r.SetScope("research-market", []string{"boxwood"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.SetScope("research-market", []string{}); err != nil {
@@ -82,19 +82,19 @@ func TestWideningToEveryBusinessIsExplicit(t *testing.T) {
 // "" matches nothing and would silently block every agent.
 func TestBlankAndDuplicateBusinessesAreCleaned(t *testing.T) {
 	r := scoped(t)
-	if err := r.SetScope("research-market", []string{" Boxwood ", "", "Boxwood", "  "}); err != nil {
+	if err := r.SetScope("research-market", []string{" boxwood ", "", "boxwood", "  "}); err != nil {
 		t.Fatal(err)
 	}
 	got := r.Find("research-market").Projects
-	if len(got) != 1 || got[0] != "Boxwood" {
-		t.Fatalf("projects = %v, want just [Boxwood]", got)
+	if len(got) != 1 || got[0] != "boxwood" {
+		t.Fatalf("projects = %v, want just [boxwood]", got)
 	}
 }
 
 // A capability nothing knows about says so.
 func TestScopingAnUnknownCapabilityIsRefused(t *testing.T) {
 	r := scoped(t)
-	err := r.SetScope("nonesuch", []string{"Boxwood"})
+	err := r.SetScope("nonesuch", []string{"boxwood"})
 	if err == nil {
 		t.Fatal("an unknown capability was scoped")
 	}
@@ -106,12 +106,12 @@ func TestScopingAnUnknownCapabilityIsRefused(t *testing.T) {
 // Narrowing tells you who loses it, before anything is asked of them.
 //
 // An agent outside the new scope keeps the grant and is blocked on it, which Effective
-// reports as "scoped to Boxwood" the next time anybody looks. Saying so at the moment
+// reports as "scoped to boxwood" the next time anybody looks. Saying so at the moment
 // of the change is the difference between a decision and a surprise.
 func TestNarrowingSaysWhoWouldLoseIt(t *testing.T) {
 	r := scoped(t)
-	lose := r.WouldLose("research-market", []string{"Boxwood"}, []store.Agent{
-		{ID: "prospector", Project: "Boxwood", Grants: []string{"research-market"}},
+	lose := r.WouldLose("research-market", []string{"boxwood"}, []store.Agent{
+		{ID: "prospector", Project: "boxwood", Grants: []string{"research-market"}},
 		{ID: "scout", Project: "vela", Grants: []string{"research-market"}},
 		{ID: "gladys", Project: "vela", Grants: []string{"brain-vela"}},
 	})

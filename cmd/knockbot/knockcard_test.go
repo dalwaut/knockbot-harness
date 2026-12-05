@@ -33,7 +33,7 @@ func atAGate(t *testing.T) (*app, store.Task) {
 	// What the store holds: parked, asking, not yet approved.
 	if err := os.WriteFile(filepath.Join(state, "state.json"), []byte(`{
       "agents":[{"id":"poster","name":"Poster"}],
-      "tasks":[{"id":"t0037","agent":"poster","project":"Boxwood",
+      "tasks":[{"id":"t0037","agent":"poster","project":"boxwood",
                 "title":"Weekly Boxwood post","status":"waiting on you",
                 "workflow":"post","step":"publish","asking":"put it live"}]}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -45,7 +45,7 @@ func atAGate(t *testing.T) (*app, store.Task) {
 	}
 	// What the runner hands the knocker: the same job as it was before it was
 	// parked. This is the copy the bug was built from.
-	stale := store.Task{ID: "t0037", Agent: "poster", Project: "Boxwood",
+	stale := store.Task{ID: "t0037", Agent: "poster", Project: "boxwood",
 		Title: "Weekly Boxwood post", Status: store.StatusRunning,
 		Workflow: "post", Step: "publish"}
 	return &app{layout: l, store: st}, stale

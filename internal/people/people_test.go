@@ -23,7 +23,7 @@ func TestSeesOnlyItsOwnBusinesses(t *testing.T) {
 	if !avery.Sees("vela") {
 		t.Error("should see the business it was given")
 	}
-	if avery.Sees("Boxwood") {
+	if avery.Sees("boxwood") {
 		t.Error("should not see a business it was not given")
 	}
 	if !avery.Sees("Vela") {
@@ -34,7 +34,7 @@ func TestSeesOnlyItsOwnBusinesses(t *testing.T) {
 	}
 
 	dale := Person{Email: "d@x.test", Name: "Dale", Admin: true}
-	for _, b := range []string{"vela", "Boxwood", "anything at all"} {
+	for _, b := range []string{"vela", "boxwood", "anything at all"} {
 		if !dale.Sees(b) {
 			t.Errorf("admin should see %q", b)
 		}
@@ -145,7 +145,7 @@ func TestUpdateCannotChangeTheIDOrThePassword(t *testing.T) {
 		p.Hash = ""
 		p.Salt = ""
 		p.Name = "Avery W"
-		p.Businesses = []string{"vela", "Boxwood"}
+		p.Businesses = []string{"vela", "boxwood"}
 	})
 	if err != nil {
 		t.Fatal(err)

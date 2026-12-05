@@ -10,7 +10,7 @@ into an actual boundary.
 
 ```
 $KNOCKBOT_HOME/workspaces/        default ~/.local/share/knockbot
-  Boxwood/
+  boxwood/
     shared/                       files agents on this project hand each other
     agents/ledger/                one agent's own scratch
     jobs/t0001/                   one job's working copy - a git repo

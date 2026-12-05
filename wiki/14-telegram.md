@@ -309,9 +309,9 @@ than remembered.
 Agents
 
 • Scribe — Writes workshop posts for the Boxwood site
-     Boxwood · 1 skill(s), 1 connection(s)
+     boxwood · 1 skill(s), 1 connection(s)
 ⏸ Ledger — Bookkeeping and invoice chasing
-     Boxwood · 2 skill(s), 2 connection(s) · 3 waiting
+     boxwood · 2 skill(s), 2 connection(s) · 3 waiting
 
   [ Scribe ]  [ Ledger ]  [ Tester ]
   [ + New agent ]  [ 📋 Jobs ]
@@ -363,7 +363,7 @@ used: ▶ → ⚠ → ✋. Both are policy decisions, so both belong on a phone.
 `/spend` in the group — the total first, then every agent in it:
 
 ```
-Boxwood — $18.60 this week
+boxwood — $18.60 this week
 $8.98 today
 
 • Poster — $17.20
@@ -380,9 +380,9 @@ that agent did not work, not that it is missing.
 ### Weekly, without asking
 
 ```bash
-knockbot business spend-report Boxwood --every "Tuesday 08:00"
-knockbot business spend-report Boxwood          # what is set
-knockbot business spend-report Boxwood off
+knockbot business spend-report boxwood --every "Tuesday 08:00"
+knockbot business spend-report boxwood          # what is set
+knockbot business spend-report boxwood off
 ```
 
 It posts the same report into the group on that schedule. Plain English, the

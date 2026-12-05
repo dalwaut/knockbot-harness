@@ -4,7 +4,7 @@ package registry
 // teaches nobody what the fields are for.
 //
 // None of them is scoped to a business, and that is a rule rather than an
-// accident. Four of these used to name `vela` and `Boxwood`, so a fresh install
+// accident. Four of these used to name `vela` and `boxwood`, so a fresh install
 // for anybody else got four rows that were invisible to every business they would
 // ever create: granted, and then blocked with "scoped to vela". An example belongs
 // to every business or it is not an example. TestTheSeedIsScopedToNobody says so.

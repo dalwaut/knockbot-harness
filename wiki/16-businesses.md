@@ -30,7 +30,7 @@ thread, which is where its history belongs.
 ## Setting one up
 
 ```bash
-knockbot business add Boxwood
+knockbot business add boxwood
 ```
 
 It walks you through it:
@@ -45,8 +45,8 @@ It walks you through it:
 
 ```bash
 knockbot business list
-knockbot business pair Boxwood      # re-pair, or move it to another group
-knockbot business remove Boxwood    # unpair; agents and jobs untouched
+knockbot business pair boxwood      # re-pair, or move it to another group
+knockbot business remove boxwood    # unpair; agents and jobs untouched
 ```
 
 ## What each group can do
@@ -90,7 +90,7 @@ the app is for, and the CLI does all three today.
 If you paired before businesses existed:
 
 ```bash
-knockbot business migrate Boxwood
+knockbot business migrate boxwood
 ```
 
 The chat, its topics and the token move across, so a group you already set up

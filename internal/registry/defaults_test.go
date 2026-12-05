@@ -13,7 +13,7 @@ func TestDefaultsAreListed(t *testing.T) {
 		{ID: "switched-off", Kind: KindConnection, Enabled: false, Default: true},
 		{ID: "test-material", Kind: KindConnection, Enabled: true, Default: true, Dev: true},
 	}}
-	got := r.DefaultsFor("Boxwood")
+	got := r.DefaultsFor("boxwood")
 	if len(got) != 1 || got[0] != "everywhere" {
 		t.Fatalf("defaults = %v, want just [everywhere] — a disabled or dev "+
 			"capability must not be handed to every agent", got)
@@ -28,8 +28,8 @@ func TestDefaultsAreScopedToTheirBusiness(t *testing.T) {
 		{ID: "web-search", Kind: KindSkill, Enabled: true, Default: true},
 		{ID: "brain-vela", Kind: KindConnection, Enabled: true, Default: true,
 			Projects: []string{"vela"}, Knowledge: "vela"},
-		{ID: "brain-Boxwood", Kind: KindConnection, Enabled: true, Default: true,
-			Projects: []string{"Boxwood"}, Knowledge: "Boxwood"},
+		{ID: "brain-boxwood", Kind: KindConnection, Enabled: true, Default: true,
+			Projects: []string{"boxwood"}, Knowledge: "boxwood"},
 	}}
 
 	for _, c := range []struct {
@@ -37,7 +37,7 @@ func TestDefaultsAreScopedToTheirBusiness(t *testing.T) {
 		want     []string
 	}{
 		{"vela", []string{"brain-vela", "web-search"}},
-		{"Boxwood", []string{"brain-Boxwood", "web-search"}},
+		{"boxwood", []string{"brain-boxwood", "web-search"}},
 		{"somebody-else", []string{"web-search"}},
 	} {
 		got := r.DefaultsFor(c.business)
@@ -183,7 +183,7 @@ func TestAnExistingRegistryPicksUpTheStarterSet(t *testing.T) {
 // The starting registry teaches somebody what the fields are for. Examples belong
 // to nobody, or they are not examples.
 //
-// Four of the twelve were scoped to `vela` and `Boxwood`, two of Dale's own
+// Four of the twelve were scoped to `vela` and `boxwood`, two of Dale's own
 // businesses, so a fresh install for anybody else got four rows invisible to every
 // business they would ever create: granted, and blocked with "scoped to vela".
 func TestTheSeedIsScopedToNobody(t *testing.T) {

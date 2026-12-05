@@ -68,7 +68,7 @@ func (a *app) cap(args []string) {
 			die(fmt.Errorf(`usage: knockbot cap scope ID BUSINESS[,BUSINESS...]
        knockbot cap scope ID --every     belongs to every business
 
-  knockbot cap scope research-market Boxwood
+  knockbot cap scope research-market boxwood
 
 An agent outside the scope keeps the grant and is blocked on it, so this says who
 it takes it from before it does anything.`))

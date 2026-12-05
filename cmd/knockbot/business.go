@@ -48,7 +48,7 @@ func (a *app) business(args []string) {
 func (a *app) businessList() {
 	names := a.businessNames()
 	if len(names) == 0 {
-		fmt.Println("No businesses yet.\n\n  knockbot business add Boxwood")
+		fmt.Println("No businesses yet.\n\n  knockbot business add boxwood")
 		return
 	}
 	agents := map[string]int{}

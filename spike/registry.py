@@ -69,7 +69,7 @@ SEED_REGISTRY = {
         {"id": "bank-export", "kind": "connection", "name": "Bank export folder",
          "summary": "Read-only folder of downloaded statements.",
          "enabled": True, "approval": "none",
-         "credential": "local path, no credential", "projects": ["Boxwood"]},
+         "credential": "local path, no credential", "projects": ["boxwood"]},
 
         {"id": "draft-email", "kind": "skill", "name": "Draft an email",
          "summary": "Write a reply in Dale's voice. Never sends.",
@@ -80,7 +80,7 @@ SEED_REGISTRY = {
         {"id": "reconcile-invoices", "kind": "skill", "name": "Reconcile invoices",
          "summary": "Match invoices against the bank export and flag what doesn't.",
          "enabled": True, "approval": "none", "credential": None,
-         "projects": ["Boxwood"]},
+         "projects": ["boxwood"]},
         {"id": "weekly-traffic-summary", "kind": "skill", "name": "Weekly traffic summary",
          "summary": "Summarise the week's numbers with links to the source.",
          "enabled": True, "approval": "none", "credential": None, "projects": []},
@@ -393,7 +393,7 @@ def cmd_selftest(_args):
         reg = SEED_REGISTRY
         save_registry(reg)
         state = {"agents": [
-            {"id": "ledger", "name": "Ledger", "project": "Boxwood",
+            {"id": "ledger", "name": "Ledger", "project": "boxwood",
              "grants": ["bank-export", "gmail", "publish-post", "ghost-cap"]},
             {"id": "analytics", "name": "Analytics", "project": "vela",
              "grants": ["ga4", "publish-post"]},

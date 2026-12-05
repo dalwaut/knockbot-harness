@@ -33,13 +33,13 @@ func TestADefaultFolderSharedByEveryBusinessIsBlocked(t *testing.T) {
 		{ID: "all-jobs", Kind: KindConnection, Enabled: true, Approval: ApprovalNone, Default: true, Credential: "dir:/w/workspaces"},
 		{ID: "own-jobs", Kind: KindConnection, Enabled: true, Approval: ApprovalNone, Default: true, Credential: "dir:/w/workspaces/{project}"},
 		// Granted on purpose to one business's agent: a decision, not a default.
-		{ID: "every-job", Kind: KindConnection, Enabled: true, Approval: ApprovalNone, Credential: "dir:/w/workspaces", Projects: []string{"Boxwood"}},
+		{ID: "every-job", Kind: KindConnection, Enabled: true, Approval: ApprovalNone, Credential: "dir:/w/workspaces", Projects: []string{"boxwood"}},
 	} {
 		if err := r.Add(c); err != nil {
 			t.Fatal(err)
 		}
 	}
-	usable, blocked := r.Effective(store.Agent{ID: "a", Project: "Boxwood",
+	usable, blocked := r.Effective(store.Agent{ID: "a", Project: "boxwood",
 		Grants: []string{"all-jobs", "own-jobs", "every-job"}})
 	ids := map[string]bool{}
 	for _, c := range usable {

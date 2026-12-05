@@ -26,7 +26,7 @@ func answerApp(t *testing.T) *app {
 	}
 	if err := os.WriteFile(filepath.Join(state, "state.json"), []byte(`{
       "agents":[{"id":"overseer","name":"Overwatch"}],
-      "tasks":[{"id":"t0080","agent":"overseer","project":"Boxwood",
+      "tasks":[{"id":"t0080","agent":"overseer","project":"boxwood",
                 "title":"Watch the harness","status":"waiting on you",
                 "asking":"What status does its row take?"}]}`), 0o600); err != nil {
 		t.Fatal(err)

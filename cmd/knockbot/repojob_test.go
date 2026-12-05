@@ -17,7 +17,7 @@ func withRepo(t *testing.T) (*app, string) {
 	t.Helper()
 	a := oneJob(t)
 	a.ws = workspace.New(a.layout.Workspaces)
-	if err := a.updateAgent("overseer", func(ag *store.Agent) { ag.Project = "Boxwood" }); err != nil {
+	if err := a.updateAgent("overseer", func(ag *store.Agent) { ag.Project = "boxwood" }); err != nil {
 		t.Fatal(err)
 	}
 	src := t.TempDir()
@@ -113,7 +113,7 @@ func TestAnAgentCannotInventACodebase(t *testing.T) {
 
 func askAbout(t *testing.T, a *app, about string) store.Task {
 	t.Helper()
-	task, err := a.store.AddTask(store.Task{Agent: "overseer", Project: "Boxwood", Title: "Watch"})
+	task, err := a.store.AddTask(store.Task{Agent: "overseer", Project: "boxwood", Title: "Watch"})
 	if err != nil {
 		t.Fatal(err)
 	}

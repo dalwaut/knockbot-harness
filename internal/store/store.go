@@ -452,11 +452,11 @@ func Seed() State {
 	return State{Agents: []Agent{
 		{ID: "ledger", Name: "Ledger", Job: "Bookkeeping and invoice chasing",
 			Operates: "Reconcile against the bank export. Flag anything unmatched. Never send an email without approval.",
-			Project:  "Boxwood",
+			Project:  "boxwood",
 			Grants:   []string{"bank-export", "reconcile-invoices", "draft-email", "gmail"}},
 		{ID: "inbox", Name: "Inbox", Job: "Email triage and drafting",
 			Operates: "Sort incoming mail, draft replies, hold every draft for approval. Never send.",
-			Project:  "Boxwood",
+			Project:  "boxwood",
 			Grants:   []string{"gmail", "draft-email", "telegram"}},
 		{ID: "analytics", Name: "Analytics", Job: "Traffic and performance reporting",
 			Operates: "Read-only. Summarise weekly numbers with links to the source. Separate facts from guesses.",

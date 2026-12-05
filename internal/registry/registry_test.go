@@ -28,7 +28,7 @@ func fresh(t *testing.T) *Registry {
 }
 
 func ledger() store.Agent {
-	return store.Agent{ID: "ledger", Name: "Ledger", Project: "Boxwood",
+	return store.Agent{ID: "ledger", Name: "Ledger", Project: "boxwood",
 		Grants: []string{"bank-export", "gmail", "vela-only", "ghost-cap"}}
 }
 
@@ -162,7 +162,7 @@ func TestRegistryReReadsAnotherProcessesWrites(t *testing.T) {
 	if got := len(service.Sorted()); got != before+1 {
 		t.Errorf("Sorted() showed %d, want %d — the toggle list would come back short", got, before+1)
 	}
-	agent := store.Agent{ID: "poster", Project: "Boxwood", Grants: []string{"bb-supabase"}}
+	agent := store.Agent{ID: "poster", Project: "boxwood", Grants: []string{"bb-supabase"}}
 	if usable, _ := service.Effective(agent); len(usable) != 1 {
 		t.Error("Effective() did not see the new capability, so a grant would do nothing")
 	}

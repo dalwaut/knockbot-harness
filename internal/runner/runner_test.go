@@ -68,7 +68,7 @@ func harness(t *testing.T, brain Brain) (*Runner, *store.Store) {
 
 func task(t *testing.T, st *store.Store) store.Task {
 	t.Helper()
-	task, err := st.AddTask(store.Task{Agent: "ledger", Project: "Boxwood",
+	task, err := st.AddTask(store.Task{Agent: "ledger", Project: "boxwood",
 		Title: "Chase invoices", Details: "Drafts only."})
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestOutOfCreditParksEverythingAndSaysSoOnce(t *testing.T) {
 	knocks := 0
 	r.Knock = func(store.Task, string) { knocks++ }
 	tk := task(t, st)
-	other, _ := st.AddTask(store.Task{Agent: "inbox", Project: "Boxwood", Title: "Triage"})
+	other, _ := st.AddTask(store.Task{Agent: "inbox", Project: "boxwood", Title: "Triage"})
 
 	r.work(context.Background(), tk)
 

@@ -14,7 +14,7 @@ application and a page.
 
 ```
 ┌──────────────┬───────────────────────────────┬──────────────────┐
-│ Boxwood    │  Poster                       │ t0026 — working  │
+│ boxwood    │  Poster                       │ t0026 — working  │
 │              │  Reads the vault for ideas…   │  copy            │
 │ ◐ Poster   2 │                               │ status  running  │
 │   working    │  ● Chase invoices      t0031  │ workflow …       │
@@ -298,7 +298,7 @@ The **Businesses** section is where one gets made, and it is the only screen in
 KnockBot that takes a secret.
 
 ```
-Boxwood                                        @Boxwood_KnockBot
+boxwood                                        @Boxwood_KnockBot
   group          paired · 1 topic
   agents         1
   weekly report  Tuesday 08:00

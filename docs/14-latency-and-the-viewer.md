@@ -1,6 +1,6 @@
 # Where the lag actually is
 
-Measured on `t0025`, a real `Boxwood-ideas-post` run, 2026-09-11.
+Measured on `t0025`, a real `boxwood-ideas-post` run, 2026-09-11.
 
 | Time | What |
 |---|---|

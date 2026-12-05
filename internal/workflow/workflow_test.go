@@ -20,7 +20,7 @@ func load(t *testing.T, body string) *Workflow {
 }
 
 const sample = `{
-  "id":"post","name":"Post","bindings":{"site":"Boxwood"},
+  "id":"post","name":"Post","bindings":{"site":"boxwood"},
   "result":{"requirement":"a staged post"},
   "steps":[
     {"id":"gather","next":"shortlist"},
@@ -61,7 +61,7 @@ func TestCheckpointAlwaysStops(t *testing.T) {
 	if got.Ask == "" {
 		t.Fatal("checkpoint did not stop")
 	}
-	if got.Ask != "which one for Boxwood?" {
+	if got.Ask != "which one for boxwood?" {
 		t.Errorf("bindings were not filled in: %q", got.Ask)
 	}
 	if got.NextStep != "draft" {

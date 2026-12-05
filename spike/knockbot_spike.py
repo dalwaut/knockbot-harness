@@ -75,7 +75,7 @@ SEED_STATE = {
             "name": "Ledger",
             "job": "Bookkeeping and invoice chasing",
             "operates": "Reconcile against the bank export. Flag anything unmatched. Never send an email without approval.",
-            "project": "Boxwood",
+            "project": "boxwood",
             "grants": ["bank-export", "reconcile-invoices", "draft-email", "gmail"],
         },
         {
@@ -83,7 +83,7 @@ SEED_STATE = {
             "name": "Inbox",
             "job": "Email triage and drafting",
             "operates": "Sort incoming mail, draft replies, hold every draft for approval. Never send.",
-            "project": "Boxwood",
+            "project": "boxwood",
             "grants": ["gmail", "draft-email", "telegram"],
         },
         {

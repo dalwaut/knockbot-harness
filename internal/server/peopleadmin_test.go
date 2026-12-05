@@ -148,7 +148,7 @@ func TestAPortalLoginWithAMemberAccountIsStillAMember(t *testing.T) {
 	if who.Admin || !who.SignedIn || who.Email != "avery@x.test" {
 		t.Errorf("over the portal Avery arrived as %+v", who)
 	}
-	if who.Sees("Boxwood") {
+	if who.Sees("boxwood") {
 		t.Error("a member over the portal saw a business that is not theirs")
 	}
 }

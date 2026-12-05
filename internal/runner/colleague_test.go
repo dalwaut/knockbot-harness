@@ -82,7 +82,7 @@ func TestAnotherBusinessIsNotAColleague(t *testing.T) {
 // Except a coordinator, which is the named exception: a watcher like Overwatch sits
 // in one business deliberately and is the thing every business may ask.
 func TestACoordinatorCanBeAskedFromAnyBusiness(t *testing.T) {
-	watcher := store.Agent{ID: "overwatch", Name: "Overwatch", Project: "Boxwood",
+	watcher := store.Agent{ID: "overwatch", Name: "Overwatch", Project: "boxwood",
 		Grants: []string{"coordinator"}}
 	r := askRunner(t, asker("ask-a-colleague"), watcher)
 	if why := r.RefusedQuestion(asker("ask-a-colleague"),
@@ -263,7 +263,7 @@ func questionsIn(t *testing.T, qs ...Question) string {
 // predicate. A list that offers somebody the rule then refuses teaches an agent the
 // harness is arbitrary.
 func TestTheListedColleaguesAreExactlyTheAskableOnes(t *testing.T) {
-	watcher := store.Agent{ID: "overwatch", Name: "Overwatch", Project: "Boxwood",
+	watcher := store.Agent{ID: "overwatch", Name: "Overwatch", Project: "boxwood",
 		Job: "watches the harness", Grants: []string{"coordinator"}}
 	outsider := store.Agent{ID: "scout", Name: "Scout", Project: "vela", Job: "events"}
 	me := asker("ask-a-colleague")

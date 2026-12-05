@@ -63,7 +63,7 @@ func vaultHarness(t *testing.T, brain Brain) (*Runner, *store.Store, *vaultgit.W
 		Name: "Boxwood post ideas", Enabled: true, Approval: registry.ApprovalNone, Credential: "dir:" + granted}); err != nil {
 		t.Fatal(err)
 	}
-	agents := []store.Agent{{ID: "poster", Name: "Poster", Job: "writes", Project: "Boxwood",
+	agents := []store.Agent{{ID: "poster", Name: "Poster", Job: "writes", Project: "boxwood",
 		Grants: []string{"bb-ideas"}}}
 	if err := r.Store.ReplaceAgents(agents); err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func vaultHarness(t *testing.T, brain Brain) (*Runner, *store.Store, *vaultgit.W
 
 func vaultTask(t *testing.T, st *store.Store) store.Task {
 	t.Helper()
-	tk, err := st.AddTask(store.Task{Agent: "poster", Project: "Boxwood",
+	tk, err := st.AddTask(store.Task{Agent: "poster", Project: "boxwood",
 		Title: "Log the ports story", Details: "One entry."})
 	if err != nil {
 		t.Fatal(err)

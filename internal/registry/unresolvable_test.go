@@ -52,7 +52,7 @@ func TestASwitchedOffGrantIsNotAFault(t *testing.T) {
 // so where a person reads it, but the agent can still work.
 func TestAGrantScopedElsewhereIsNotAFault(t *testing.T) {
 	r := &Registry{Capabilities: []Capability{
-		{ID: "wordpress", Kind: KindConnection, Enabled: true, Projects: []string{"Boxwood"}},
+		{ID: "wordpress", Kind: KindConnection, Enabled: true, Projects: []string{"boxwood"}},
 	}}
 	if bad := r.Unresolvable(held("wordpress")); len(bad) != 0 {
 		t.Errorf("a capability scoped elsewhere was called unresolvable: %v", bad)

@@ -76,35 +76,35 @@ const NOW = new Date().toISOString();
 const P = (...k) => k.map((kind, i) => ({ id: "step-" + (i + 1), kind }));
 const SAMPLE = {
   local: true, spend: { week: 4.2 }, settings: {},
-  businesses: [{ name: "Boxwood", label: "Boxwood", routines: 2,
-    profile: { about: "A blog about real work with computers." },
-    agents: [{ id: "poster", name: "Poster", job: "writes and publishes posts", project: "Boxwood",
+  businesses: [{ name: "boxwood", label: "Boxwood", routines: 2,
+    profile: { about: "A small web studio and its blog." },
+    agents: [{ id: "poster", name: "Poster", job: "writes and publishes posts", project: "boxwood",
       biz: "Boxwood", grants: ["draft-post", "bb-supabase"], jobs: [], routines: [{ id: "r1", enabled: true }], spent_week: 2.1,
       chat: [
         { id: "c1", who: "agent", when: NOW, text: "Morning. Three ideas look strongest this week - want the shortlist?" },
         { id: "c2", who: "you",   when: NOW, text: "Yes please" },
-        { id: "c3", who: "agent", when: NOW, text: "1. The free tool's paid verbs\n2. The $0 invoice spreadsheet\n3. The wrong inbox voice study" },
+        { id: "c3", who: "agent", when: NOW, text: "1. Spring opening hours\n2. Choosing a booking system\n3. A week of customer questions, answered" },
         { id: "c4", who: "you",   when: NOW, text: "Two." },
         { id: "c5", who: "system", when: NOW, text: "Poster started job t0037" },
         { id: "c6", who: "agent", when: NOW, kind: "ask", job: "t0037",
           text: "Draft is ready. It runs long - 1,400 words. Cut it back, or publish as is?" }] }] }],
-  workflows: [{ id: "weekly-post", name: "Weekly post", project: "Boxwood", steps: 6, gates: 2,
+  workflows: [{ id: "weekly-post", name: "Weekly post", project: "boxwood", steps: 6, gates: 2,
     plan: P("", "", "asks", "loop", "gate", "report") }],
   capabilities: [
     { id: "draft-post", kind: "skill", name: "Draft a post", enabled: true, approval: "none", projects: [],
       summary: "Write a full post in the site's voice, with a title, slug, excerpt and body.", held_by: ["poster"] },
     { id: "publish-post", kind: "skill", name: "Publish a post", enabled: true, approval: "required",
-      projects: ["Boxwood"], summary: "Put a post live on the site.", held_by: ["poster"] },
+      projects: ["boxwood"], summary: "Put a post live on the site.", held_by: ["poster"] },
     { id: "check-facts", kind: "skill", name: "Check the facts", enabled: false, approval: "none", projects: [],
       summary: "Chase every claim back to something that says it, and flag what cannot be chased.", held_by: [] },
     { id: "web-search", kind: "skill", name: "Look things up on the web", enabled: true, approval: "none",
       projects: [], built_in: true, held_by: ["poster"],
       summary: "Searches the web and reads the pages it finds. Comes with the Claude subscription." },
     { id: "bb-supabase", kind: "connection", name: "Boxwood Supabase", enabled: true, approval: "required",
-      projects: ["Boxwood"], how: "command", where: "npx -y @supabase/mcp-server-supabase", needs_key: true,
+      projects: ["boxwood"], how: "command", where: "npx -y @supabase/mcp-server-supabase", needs_key: true,
       has_key: true, summary: "Read and write the site's posts.", held_by: ["poster"] },
     { id: "vault-notes", kind: "connection", name: "The vault", enabled: true, approval: "none", projects: [],
-      how: "folder", where: "~/Vault/Agents/Boxwood", needs_key: false, has_key: false,
+      how: "folder", where: "~/notes/boxwood", needs_key: false, has_key: false,
       summary: "The idea list and the published log.", held_by: [] }],
 };
 // The Desk needs something to be waiting on you, something to have finished
@@ -116,7 +116,7 @@ const MINS = n => new Date(Date.now() - n * 60000).toISOString();
 const DESK_SAMPLE = {
   local: true, spend: { week: 4.18 }, settings: {}, workflows: [], capabilities: [],
   businesses: [
-    { name: "vela", label: "Visit Vela", agents: [
+    { name: "vela", label: "Harbor Tours", agents: [
       { id: "scout", name: "Scout", job: "finds and writes up events", project: "vela",
         colour: "#e8734a", shape: 9, eyes: 4, grants: [], chat: [], routines: [], jobs: [
         { id: "t0041", title: "Write up the events for the newsletter",
@@ -127,8 +127,8 @@ const DESK_SAMPLE = {
           status: "running", step: "step 2 of 5", updated: MINS(4), spent: 0.08, options: [] },
         { id: "t0035", title: "Found 6 new events, 2 worth a listing",
           status: "done", closed: MINS(590), spent: 0.31, options: [] }] }] },
-    { name: "dc", label: "D&C Home", agents: [
-      { id: "ledger", name: "Ledger", job: "chases invoices", project: "dc",
+    { name: "pine", label: "Pine Lodge", agents: [
+      { id: "ledger", name: "Ledger", job: "chases invoices", project: "pine",
         colour: "#3d9bf5", shape: 3, eyes: 2, grants: [], chat: [], routines: [], jobs: [
         { id: "t0043", title: "Second reminder for invoice 2291",
           status: "waiting on you", updated: MINS(51), created: MINS(60), spent: 0.04,
@@ -137,22 +137,22 @@ const DESK_SAMPLE = {
         { id: "t0030", title: "Reconcile September takings",
           status: "failed", closed: MINS(740), note: "could not reach QuickBooks after four tries",
           spent: 0.12, options: [] }] },
-      { id: "concierge", name: "Concierge", job: "answers guests", project: "dc",
+      { id: "concierge", name: "Concierge", job: "answers guests", project: "pine",
         colour: "#35c48f", shape: 10, eyes: 3, grants: [], chat: [], routines: [], jobs: [
         { id: "t0044", title: "Move the Thursday booking",
           status: "waiting on you", updated: MINS(4), created: MINS(6), spent: 0.02,
           asking: "A guest asked to move the Thursday booking to Saturday. The room is free.",
           options: ["Move it", "Ask them to call"] }] }] },
-    { name: "Boxwood", label: "Boxwood", agents: [
-      { id: "poster", name: "Poster", job: "writes and publishes posts", project: "Boxwood",
+    { name: "boxwood", label: "Boxwood", agents: [
+      { id: "poster", name: "Poster", job: "writes and publishes posts", project: "boxwood",
         colour: "#8b6fe8", shape: 2, eyes: 6, grants: [], chat: [], routines: [], jobs: [
         { id: "t0042", title: "Publish the Tuesday post", status: "waiting on you",
           gate_step: "publish", updated: MINS(12), created: MINS(70), spent: 0.18,
           asking: "The Tuesday post is written and reads well. Publishing is the next step.",
           options: [] },
-        { id: "t0036", title: "Published “What a fleet actually costs”",
+        { id: "t0036", title: "Published “Five checks before a site goes live”",
           status: "done", closed: MINS(820), spent: 0.44, options: [] }] },
-      { id: "sentry", name: "Sentry", job: "watches the sites", project: "Boxwood",
+      { id: "sentry", name: "Sentry", job: "watches the sites", project: "boxwood",
         colour: "#d9a83c", shape: 13, eyes: 1, grants: [], chat: [], routines: [], jobs: [
         { id: "t0039", title: "Weekly plugin sweep across 9 sites",
           status: "running", step: "step 4 of 7", updated: MINS(20), spent: 0.31, options: [] },
@@ -172,7 +172,7 @@ addEventListener("load", () => setTimeout(() => {
   // lands on, and the one the panes have to leave room for.
   view = screen === "agent" ? "agents" : screen === "chat" ? "work" : screen;
   if (view === "landing") { state = DESK_SAMPLE; deskShape = q0.get("shape") === "hall" ? "hall" : "board"; }
-  sel = "poster"; bizSel = screen === "biz" ? "Boxwood" : "";
+  sel = "poster"; bizSel = screen === "biz" ? "boxwood" : "";
   const q = new URLSearchParams(location.search);
   capSel = q.get("cap") || "draft-post"; flowSel = q.get("flow") || "weekly-post";
   draw();   // the real one, so what you see is what the app draws

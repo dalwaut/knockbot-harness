@@ -26,7 +26,7 @@ func fromTheDesktop(t *testing.T) *app {
 		}
 	}
 	write("state.json", `{"tasks":[
-      {"id":"t0006","workspace":"/home/me/.local/share/knockbot/workspaces/Boxwood/jobs/t0006"},
+      {"id":"t0006","workspace":"/home/me/.local/share/knockbot/workspaces/boxwood/jobs/t0006"},
       {"id":"t0007","workspace":"/home/me/.local/share/knockbot/workspaces/vela/jobs/t0007"}]}`)
 	write("registry.json", `{"capabilities":[
       {"id":"bb-supabase","credential":"file:/home/me/.config/knockbot/secrets/bb-supabase"},
@@ -65,7 +65,7 @@ func TestRelocateRewritesFoldersCredentialsAndPlaces(t *testing.T) {
 	if strings.Contains(state, "/home/me") {
 		t.Errorf("a job folder still points at the old machine:\n%s", state)
 	}
-	if !strings.Contains(state, "/srv/knockbot/home/workspaces/Boxwood/jobs/t0006") {
+	if !strings.Contains(state, "/srv/knockbot/home/workspaces/boxwood/jobs/t0006") {
 		t.Errorf("the job folder was not rewritten:\n%s", state)
 	}
 

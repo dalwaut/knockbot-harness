@@ -18,7 +18,7 @@ func TestParkAllLeavesARunningCommandTaskRunning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	job, err := s.AddTask(Task{Agent: "ledger", Project: "Boxwood",
+	job, err := s.AddTask(Task{Agent: "ledger", Project: "boxwood",
 		Title: "Chase invoices", Status: StatusRunning})
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestPausingAnAgentLeavesItsRunningCommandAlone(t *testing.T) {
 // job, which is what every other agent on this fleet depends on.
 func TestPausingAnAgentStillParksItsRunningOrdinaryJob(t *testing.T) {
 	s := open(t)
-	job, err := s.AddTask(Task{Agent: "ledger", Project: "Boxwood",
+	job, err := s.AddTask(Task{Agent: "ledger", Project: "boxwood",
 		Title: "Chase invoices", Status: StatusRunning})
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestEveryDoorStillReopensAnOrdinaryJob(t *testing.T) {
 	} {
 		t.Run(door.name, func(t *testing.T) {
 			s := open(t)
-			job, err := s.AddTask(Task{Agent: "ledger", Project: "Boxwood",
+			job, err := s.AddTask(Task{Agent: "ledger", Project: "boxwood",
 				Title: "Chase invoices", Status: StatusAsking, Asking: "which one?",
 				Step: "publish"})
 			if err != nil {

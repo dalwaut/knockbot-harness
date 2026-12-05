@@ -90,7 +90,7 @@ A definition can say which business it was written for, and whether it is
 business work at all:
 
 ```json
-{ "id": "Boxwood-ideas-post", "project": "Boxwood" }
+{ "id": "boxwood-ideas-post", "project": "boxwood" }
 { "id": "selftest-workflow", "tool": true }
 ```
 
@@ -100,7 +100,7 @@ business work at all:
 - **`tool`** — not business work: an engine test, a scratch recipe. Kept out of
   the way rather than deleted.
 
-Three ship with KnockBot: `Boxwood-ideas-post` and `workshop-post` (both
+Three ship with KnockBot: `boxwood-ideas-post` and `workshop-post` (both
 Boxwood's), and `selftest-workflow`, which proves the engine end to end
 against invented data and touches nothing real. Delete any you do not want from
 `~/.local/share/knockbot/workflows/`.

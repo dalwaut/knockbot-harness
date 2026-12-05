@@ -107,10 +107,10 @@ func TestTheSettingsAreTheOwners(t *testing.T) {
 func TestACapabilityIsJudgedOnEveryBusinessItIsScopedTo(t *testing.T) {
 	a := guardApp(t)
 	// vela second on purpose: the order is the bug being guarded against.
-	if err := a.reg.Add(registryCap("shared-two", []string{"Boxwood", "vela"})); err != nil {
+	if err := a.reg.Add(registryCap("shared-two", []string{"boxwood", "vela"})); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.reg.Add(registryCap("theirs", []string{"Boxwood"})); err != nil {
+	if err := a.reg.Add(registryCap("theirs", []string{"boxwood"})); err != nil {
 		t.Fatal(err)
 	}
 	if why := a.may(avery(), "cap-toggle", "shared-two", ""); why != "" {
@@ -126,7 +126,7 @@ func TestAMemberCannotTouchAnotherBusinessesAgent(t *testing.T) {
 	a := guardApp(t)
 	if err := a.store.ReplaceAgents([]store.Agent{
 		{ID: "scout", Name: "Scout", Project: "vela"},
-		{ID: "poster", Name: "Poster", Project: "Boxwood"},
+		{ID: "poster", Name: "Poster", Project: "boxwood"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestAMemberCannotChangeHowAConnectionIsReached(t *testing.T) {
 		"a command":          form("command", "sh -c id", []string{"vela"}),
 		"a folder":           form("folder", "/home/ops/.config/knockbot", []string{"vela"}),
 		"a different server": form("http", "https://evil.test/mcp", []string{"vela"}),
-		"another business":   form("http", "https://example.test/mcp", []string{"vela", "Boxwood"}),
+		"another business":   form("http", "https://example.test/mcp", []string{"vela", "boxwood"}),
 		"every business":     form("http", "https://example.test/mcp", nil),
 	} {
 		if why := a.may(avery(), "cap-save", "vela-site", arg); why == "" {

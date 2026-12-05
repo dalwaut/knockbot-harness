@@ -94,7 +94,7 @@ func (a *app) tgStatus() {
 	names := a.businessNames()
 	if len(names) == 0 {
 		fmt.Println("No businesses yet.")
-		fmt.Println("  knockbot business add Boxwood")
+		fmt.Println("  knockbot business add boxwood")
 		return
 	}
 	for _, name := range names {

@@ -2,11 +2,11 @@
   "id": "workshop-post",
   "name": "Workshop post from the vault",
   "description": "Look through what Dale has built lately, suggest posts, draft the one he picks, and stage it unpublished on the site.",
-  "project": "Boxwood",
+  "project": "boxwood",
   "bindings": {
     "notes": "~/Vault/Projects",
     "since_days": 14,
-    "site": "Boxwood",
+    "site": "boxwood",
     "supabase_project": "aggxspqzerfimqzkjgct",
     "table": "blog_posts"
   },

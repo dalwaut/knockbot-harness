@@ -19,21 +19,21 @@ func sample() State {
 		Settings: Settings{MaxSteps: 40},
 		Businesses: []Business{
 			{Name: "vela", Agents: []Agent{{ID: "scout", Project: "vela"}}},
-			{Name: "Boxwood", Agents: []Agent{
-				{ID: "poster", Project: "Boxwood"},
-				{ID: "overseer", Project: "Boxwood"},
+			{Name: "boxwood", Agents: []Agent{
+				{ID: "poster", Project: "boxwood"},
+				{ID: "overseer", Project: "boxwood"},
 			}},
 		},
 		Capabilities: []Capability{
 			{ID: "telegram", BuiltIn: true, Projects: nil, HeldBy: []string{"scout", "poster"}},
 			{ID: "vela-scout", Projects: []string{"vela"}, HeldBy: []string{"scout"}},
-			{ID: "bb-supabase", Projects: []string{"Boxwood"}, HeldBy: []string{"poster"}},
-			{ID: "shared-two", Projects: []string{"vela", "Boxwood"}, HeldBy: []string{"scout", "poster"}},
+			{ID: "bb-supabase", Projects: []string{"boxwood"}, HeldBy: []string{"poster"}},
+			{ID: "shared-two", Projects: []string{"vela", "boxwood"}, HeldBy: []string{"scout", "poster"}},
 		},
 		Workflows: []Workflow{
 			{ID: "anywhere"},
 			{ID: "vela-only", Project: "vela"},
-			{ID: "bb-only", Project: "Boxwood"},
+			{ID: "bb-only", Project: "boxwood"},
 		},
 	}
 }

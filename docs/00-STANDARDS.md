@@ -580,7 +580,7 @@ does anything, because the alternative is a surprise three days later.
 or they are not examples.
 
 **Because** four of the twelve seeded entries were scoped to `vela` and
-`Boxwood`, so a fresh install for anybody else got four rows invisible to every
+`boxwood`, so a fresh install for anybody else got four rows invisible to every
 business they would ever create (F7).
 
 **Don't** make somebody buy a key for something the app already does. A capability

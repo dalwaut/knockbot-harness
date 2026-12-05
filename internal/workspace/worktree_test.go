@@ -40,7 +40,7 @@ func TestAJobOnACodebaseStartsFromIt(t *testing.T) {
 	m := New(t.TempDir())
 	src := aRepo(t)
 
-	dir, err := m.Worktree("Boxwood", "t0099", src, "main", "fix/t0099")
+	dir, err := m.Worktree("boxwood", "t0099", src, "main", "fix/t0099")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestAJobOnACodebaseStartsFromIt(t *testing.T) {
 		t.Fatal("the codebase is not in the working copy:", err)
 	}
 	// Reopening gives the same copy rather than failing or making a second.
-	again, err := m.Worktree("Boxwood", "t0099", src, "main", "fix/t0099")
+	again, err := m.Worktree("boxwood", "t0099", src, "main", "fix/t0099")
 	if err != nil || again != dir {
 		t.Fatalf("reopened to %q, err %v", again, err)
 	}

@@ -52,7 +52,7 @@ func cleanBusinesses(in []string) []string {
 // scope, so narrowing one can say who it takes it from before it is done.
 //
 // They do not lose the grant: they keep it and are blocked on it, which Effective reports
-// as "scoped to Boxwood" the next time anybody looks. Saying so at the moment of the
+// as "scoped to boxwood" the next time anybody looks. Saying so at the moment of the
 // change is the difference between a decision and a surprise three days later.
 func (r *Registry) WouldLose(id string, projects []string, agents []store.Agent) []string {
 	want := cleanBusinesses(projects)

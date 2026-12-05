@@ -50,7 +50,7 @@ func (a *app) backfillBotNames(log func(string)) {
 func (a *app) viewerBusinessAdd(name, label string, log func(string)) string {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" || strings.ContainsAny(name, " /\\") {
-		return "a business name is one word, lower case — Boxwood, vela"
+		return "a business name is one word, lower case — boxwood, vela"
 	}
 	if a.businessNamed(name) != nil {
 		return name + " already exists"

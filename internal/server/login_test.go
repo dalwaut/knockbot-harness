@@ -104,8 +104,8 @@ func TestSignInThenSeeOnlyYourOwnBusiness(t *testing.T) {
 	if len(got.Businesses) != 1 || got.Businesses[0].Name != "vela" {
 		t.Fatalf("a member was sent %d business(es): %+v", len(got.Businesses), got.Businesses)
 	}
-	if strings.Contains(w2.Body.String(), "Boxwood") {
-		t.Error("the word Boxwood reached somebody who cannot see it — a name is " +
+	if strings.Contains(w2.Body.String(), "boxwood") {
+		t.Error("the word boxwood reached somebody who cannot see it — a name is " +
 			"enough to leak a business")
 	}
 }

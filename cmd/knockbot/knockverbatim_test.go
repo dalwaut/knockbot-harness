@@ -63,7 +63,7 @@ func TestACommandTasksKnockIsNotReformatted(t *testing.T) {
 // An ordinary job's knock is still prose and is still tidied up, which is what
 // every other agent on this fleet knocks with.
 func TestAnOrdinaryKnockIsStillFormatted(t *testing.T) {
-	a := withTasks(t, `{"id":"t0044","agent":"scribe","project":"Boxwood",
+	a := withTasks(t, `{"id":"t0044","agent":"scribe","project":"boxwood",
       "title":"Weekly post","status":"waiting on you","asking":"which draft?"}`)
 
 	task, _ := a.task("t0044")

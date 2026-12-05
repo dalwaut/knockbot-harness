@@ -64,10 +64,10 @@ func TestRichTextLeavesCodeAlone(t *testing.T) {
 // note by name, which is exactly what a wikilink means.
 func TestRichTextWikiLinks(t *testing.T) {
 	t.Setenv("KNOCKBOT_VAULT_VIEWER", "https://host.test:8457")
-	got := RichText("see [[Boxwood and Boutacare mail app passwords are dead]] for that")
+	got := RichText("see [[Boxwood and Northcare mail app passwords are dead]] for that")
 	want := `see <a href="https://host.test:8457/wiki/vault/` +
-		`Boxwood%20and%20Boutacare%20mail%20app%20passwords%20are%20dead">` +
-		`Boxwood and Boutacare mail app passwords are dead</a> for that`
+		`Boxwood%20and%20Northcare%20mail%20app%20passwords%20are%20dead">` +
+		`Boxwood and Northcare mail app passwords are dead</a> for that`
 	if got != want {
 		t.Errorf("\n got  %q\n want %q", got, want)
 	}

@@ -26,7 +26,7 @@ func askingWithOptions(t *testing.T, pickMany bool) (*app, store.Task) {
 	}
 	if err := os.WriteFile(filepath.Join(state, "state.json"), []byte(`{
       "agents":[{"id":"poster","name":"Poster"}],
-      "tasks":[{"id":"t0042","agent":"poster","project":"Boxwood",
+      "tasks":[{"id":"t0042","agent":"poster","project":"boxwood",
                 "title":"This week's post","status":"waiting on you",
                 "asking":"Which should go out first?",
                 "options":["the ad rate card","the events roundup","neither yet"],
@@ -38,7 +38,7 @@ func askingWithOptions(t *testing.T, pickMany bool) (*app, store.Task) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stale := store.Task{ID: "t0042", Agent: "poster", Project: "Boxwood",
+	stale := store.Task{ID: "t0042", Agent: "poster", Project: "boxwood",
 		Title: "This week's post", Status: store.StatusRunning}
 	return &app{layout: l, store: st}, stale
 }

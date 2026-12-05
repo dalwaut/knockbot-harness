@@ -615,7 +615,7 @@ func TestAReplyToACommandTaskStartsAThinkingJob(t *testing.T) {
 // that must not change: this is what every other agent on the fleet depends on.
 func TestAReplyToAnAskingJobStillAnswersIt(t *testing.T) {
 	r, st := harness(t, &fakeBrain{})
-	asking, err := st.AddTask(store.Task{Agent: "ledger", Project: "Boxwood",
+	asking, err := st.AddTask(store.Task{Agent: "ledger", Project: "boxwood",
 		Title: "Chase invoices", Status: store.StatusAsking, Asking: "which one?"})
 	if err != nil {
 		t.Fatal(err)
@@ -725,7 +725,7 @@ func TestARestartStillPutsAnOrdinaryJobBackOnTheList(t *testing.T) {
 	said := 0
 	r.Say = func(store.Task, string, []string, string) { said++ }
 
-	job, err := st.AddTask(store.Task{Agent: "ledger", Project: "Boxwood",
+	job, err := st.AddTask(store.Task{Agent: "ledger", Project: "boxwood",
 		Title: "Chase invoices", Status: store.StatusRunning})
 	if err != nil {
 		t.Fatal(err)

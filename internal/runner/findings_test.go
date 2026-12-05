@@ -54,8 +54,8 @@ func TestAFindingReachesTheBook(t *testing.T) {
 	r, book := runnerWithBook(t)
 	dir := wroteFindings(t, decidable())
 
-	notes := r.takeFindings(dir, store.Task{ID: "t1", Project: "Boxwood"},
-		store.Agent{ID: "overwatch", Project: "Boxwood"})
+	notes := r.takeFindings(dir, store.Task{ID: "t1", Project: "boxwood"},
+		store.Agent{ID: "overwatch", Project: "boxwood"})
 
 	open := book.Open("")
 	if len(open) != 1 {
@@ -82,8 +82,8 @@ func TestAnUndecidableFindingIsToldBackToTheAgent(t *testing.T) {
 	bad.Options = nil
 	dir := wroteFindings(t, bad)
 
-	notes := r.takeFindings(dir, store.Task{ID: "t1", Project: "Boxwood"},
-		store.Agent{ID: "overwatch", Project: "Boxwood"})
+	notes := r.takeFindings(dir, store.Task{ID: "t1", Project: "boxwood"},
+		store.Agent{ID: "overwatch", Project: "boxwood"})
 
 	if len(book.All()) != 0 {
 		t.Error("an undecidable finding was stored")
@@ -101,8 +101,8 @@ func TestAGoodFindingSurvivesABadOneBesideIt(t *testing.T) {
 	bad.Evidence = ""
 	dir := wroteFindings(t, decidable(), bad)
 
-	r.takeFindings(dir, store.Task{ID: "t1", Project: "Boxwood"},
-		store.Agent{ID: "overwatch", Project: "Boxwood"})
+	r.takeFindings(dir, store.Task{ID: "t1", Project: "boxwood"},
+		store.Agent{ID: "overwatch", Project: "boxwood"})
 
 	if n := len(book.All()); n != 1 {
 		t.Errorf("%d findings stored, want the one that was decidable", n)

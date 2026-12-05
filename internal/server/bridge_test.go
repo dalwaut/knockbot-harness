@@ -161,7 +161,7 @@ func TestAMemberCannotTypeAKeyOrWorkTheControls(t *testing.T) {
 
 	for _, body := range []string{
 		`{"action":"cap-secret","id":"mailer","arg":"sk-live-xxxx"}`,
-		`{"action":"business-telegram","id":"Boxwood","arg":"12345:token"}`,
+		`{"action":"business-telegram","id":"boxwood","arg":"12345:token"}`,
 		`{"action":"control","id":"shutdown"}`,
 		`{"action":"control","id":"portal-on"}`,
 	} {

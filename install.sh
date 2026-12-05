@@ -156,7 +156,7 @@ Exec=$HOME/.local/share/knockbot/bin/knockbot open
 Icon=$HOME_DIR/icon.svg
 Terminal=false
 Categories=Utility;
-Keywords=agents;jobs;Boxwood;telegram;knock;
+Keywords=agents;jobs;boxwood;telegram;knock;
 StartupNotify=false
 StartupWMClass=KnockBot
 DESKTOP

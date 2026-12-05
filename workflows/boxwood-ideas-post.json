@@ -1,8 +1,8 @@
 {
-  "id": "Boxwood-ideas-post",
+  "id": "boxwood-ideas-post",
   "name": "Boxwood post, from the ideas list",
   "description": "Pick a topic from the vault's idea list, draft it, show Dale, and on his approval publish it to boxwood.example \u2014 then record it in the vault with its live link.",
-  "project": "Boxwood",
+  "project": "boxwood",
   "bindings": {
     "ideas": "Boxwood Post Ideas.md",
     "published_log": "Boxwood Published Posts.md",

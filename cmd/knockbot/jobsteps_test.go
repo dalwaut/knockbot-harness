@@ -17,7 +17,7 @@ import (
 func TestTheStepsAreReadBackOutOfTheJobsOwnHistory(t *testing.T) {
 	a := oneJob(t)
 	a.ws = workspace.New(a.layout.Workspaces)
-	dir, err := a.ws.Job("Boxwood", "t0060", "# Watch the harness\n")
+	dir, err := a.ws.Job("boxwood", "t0060", "# Watch the harness\n")
 	if err != nil {
 		t.Fatal(err)
 	}

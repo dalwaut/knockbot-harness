@@ -86,10 +86,10 @@ deleted, so the registration and refresh token survived the restart.
 
 ```
 20:33:09  *** TOOLS/CALL list_agents args={}
-20:34:24  *** TOOLS/CALL assign_task args={"agent": "ledger", "project": "Boxwood",
+20:34:24  *** TOOLS/CALL assign_task args={"agent": "ledger", "project": "boxwood",
           "title": "Chase September invoices", "recurrence": "every Monday 08:00", ...}
 20:34:24  *** WRITE ACCEPTED: task t0006 -> agent ledger ('Chase September invoices')
-20:34:24      working copy: ~/.local/share/knockbot/workspaces/Boxwood/jobs/t0006
+20:34:24      working copy: ~/.local/share/knockbot/workspaces/boxwood/jobs/t0006
 ```
 
 **On a ChatGPT Plus account, a self-hosted custom MCP connector can expose a
@@ -104,7 +104,7 @@ ChatGPT → `assign_task` → task record → git-backed working copy with the b
 committed:
 
 ```
-$ git -C ~/.local/share/knockbot/workspaces/Boxwood/jobs/t0006 log --oneline
+$ git -C ~/.local/share/knockbot/workspaces/boxwood/jobs/t0006 log --oneline
 d05bab5 Job t0006 opened
 ```
 
@@ -121,5 +121,5 @@ the task it was creating. That is exactly the behaviour the three-field agent
 definition was chosen for — the limits belong *in the definition*, and an
 orchestrator that can see them will honour them.
 
-It also inferred `project: Boxwood` and formatted `recurrence` as
+It also inferred `project: boxwood` and formatted `recurrence` as
 `every Monday 08:00` from plain English.

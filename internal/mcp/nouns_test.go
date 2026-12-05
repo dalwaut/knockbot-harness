@@ -10,16 +10,16 @@ import (
 // exercise every list.
 const fixture = `{
   "businesses": [
-    {"name":"Boxwood","label":"Boxwood","chat_id":-100,"bot":"boutabot","routines":1,
+    {"name":"boxwood","label":"Boxwood","chat_id":-100,"bot":"boxwoodbot","routines":1,
      "profile":{"notes":"a software shop","website":"https://boxwood.example"},
      "agents":[
        {"id":"poster","name":"Poster","job":"writes the posts","operates":"never publishes",
-        "project":"Boxwood","grants":["voice"],"spent_week":1.5,
+        "project":"boxwood","grants":["voice"],"spent_week":1.5,
         "jobs":[{"id":"j1","title":"write the launch post","status":"running","step":"draft"},
                 {"id":"j0","title":"old one","status":"done","closed":"3 Sep"}],
         "routines":[{"id":"r1","title":"weekly post","schedule":"every Mon 09:00","enabled":true}]},
        {"id":"ledger","name":"Ledger","job":"does the books","operates":"asks before paying",
-        "project":"Boxwood","paused":true,
+        "project":"boxwood","paused":true,
         "jobs":[{"id":"j2","title":"reconcile","status":"waiting on you","asking":"which account?"}]}
      ]},
     {"name":"dchome","agents":[
@@ -27,13 +27,13 @@ const fixture = `{
   ],
   "capabilities": [
     {"id":"voice","kind":"skill","name":"Voice","summary":"writes as Dale","enabled":true,
-     "approval":"none","reach":"local","projects":["Boxwood"],"held_by":["poster"]},
+     "approval":"none","reach":"local","projects":["boxwood"],"held_by":["poster"]},
     {"id":"stripe","kind":"connection","name":"Stripe","enabled":false,"needs_key":true,
      "has_key":false,"projects":[],"held_by":[]}
   ],
   "workflows": [
     {"id":"monthly-close","name":"Monthly close","summary":"shut the books","steps":4,
-     "project":"Boxwood","gates":1}
+     "project":"boxwood","gates":1}
   ]
 }`
 
@@ -93,7 +93,7 @@ func TestListsReadTheWholeTree(t *testing.T) {
 		what string
 		want []string
 	}{
-		{"businesses", []string{"Boxwood", "dchome", "Telegram connected", "2 business(es)"}},
+		{"businesses", []string{"boxwood", "dchome", "Telegram connected", "2 business(es)"}},
 		{"agents", []string{"poster", "ledger", "cook", "PAUSED", "never publishes"}},
 		{"jobs", []string{"j1", "j2", "ASKING YOU: which account?"}},
 		{"workflows", []string{"monthly-close", "4 step(s)", "1 checkpoint(s)"}},
@@ -123,7 +123,7 @@ func TestListFiltersByBusinessAndAgent(t *testing.T) {
 	got, _ := hv.call(t, "knockbot_list", map[string]any{"what": "agents", "of": "dchome"})
 	has(t, got, "cook")
 	if strings.Contains(got, "poster") {
-		t.Error("filtering by dchome still returned Boxwood's agents")
+		t.Error("filtering by dchome still returned boxwood's agents")
 	}
 	got, _ = hv.call(t, "knockbot_list", map[string]any{"what": "jobs", "of": "ledger"})
 	has(t, got, "j2")
@@ -169,7 +169,7 @@ func TestCreateBusinessAlsoWritesItsDescription(t *testing.T) {
 func TestUpdatingOneFieldKeepsTheOthers(t *testing.T) {
 	hv := newHarness(t)
 	got, isErr := hv.call(t, "knockbot_businesses", map[string]any{
-		"action": "update", "name": "Boxwood", "website": "https://boxwood.example/new",
+		"action": "update", "name": "boxwood", "website": "https://boxwood.example/new",
 	})
 	if isErr {
 		t.Fatalf("unexpected error: %s", got)
@@ -196,7 +196,7 @@ func TestUpdatingOneFieldKeepsTheOthers(t *testing.T) {
 func TestARetiredFieldFromAnOldClientIsIgnored(t *testing.T) {
 	hv := newHarness(t)
 	got, isErr := hv.call(t, "knockbot_businesses", map[string]any{
-		"action": "update", "name": "Boxwood",
+		"action": "update", "name": "boxwood",
 		"about": "should be ignored", "offers": "so should this",
 		"notes": "this should land",
 	})
@@ -222,7 +222,7 @@ func TestARetiredFieldFromAnOldClientIsIgnored(t *testing.T) {
 func TestADashClearsOneFieldWithoutTouchingTheRest(t *testing.T) {
 	hv := newHarness(t)
 	hv.call(t, "knockbot_businesses", map[string]any{
-		"action": "update", "name": "Boxwood", "website": "-",
+		"action": "update", "name": "boxwood", "website": "-",
 	})
 	var sent map[string]string
 	for _, c := range hv.calls {
@@ -244,7 +244,7 @@ func TestNamingABusinessThatDoesNotExistListsTheOnesThatDo(t *testing.T) {
 	if !isErr {
 		t.Error("expected an error")
 	}
-	has(t, got, "Boxwood", "dchome")
+	has(t, got, "boxwood", "dchome")
 	if len(hv.calls) != 0 {
 		t.Errorf("nothing should have been written: %v", hv.calls)
 	}
@@ -255,7 +255,7 @@ func TestNamingABusinessThatDoesNotExistListsTheOnesThatDo(t *testing.T) {
 func TestAnAgentWithoutRulesIsRefused(t *testing.T) {
 	hv := newHarness(t)
 	got, isErr := hv.call(t, "knockbot_agents", map[string]any{
-		"action": "create", "business": "Boxwood", "id": "scribe", "job": "writes",
+		"action": "create", "business": "boxwood", "id": "scribe", "job": "writes",
 	})
 	if !isErr {
 		t.Fatal("an agent with no operates should be refused")
@@ -269,13 +269,13 @@ func TestAnAgentWithoutRulesIsRefused(t *testing.T) {
 func TestCreateAgentSendsTheWholeForm(t *testing.T) {
 	hv := newHarness(t)
 	got, isErr := hv.call(t, "knockbot_agents", map[string]any{
-		"action": "create", "business": "Boxwood", "id": "scribe",
+		"action": "create", "business": "boxwood", "id": "scribe",
 		"name": "Scribe", "job": "writes", "operates": "never sends",
 	})
 	if isErr {
 		t.Fatalf("unexpected error: %s", got)
 	}
-	if !hv.did("agent-new|Boxwood|") {
+	if !hv.did("agent-new|boxwood|") {
 		t.Fatalf("agent not created: %v", hv.calls)
 	}
 	var form map[string]string
@@ -366,7 +366,7 @@ func TestAKeyIsNeverAcceptedHere(t *testing.T) {
 func TestWorkflowSaveAcceptsBothWaysIn(t *testing.T) {
 	hv := newHarness(t)
 	hv.call(t, "knockbot_workflows", map[string]any{
-		"action": "save", "id": "tidy", "name": "Tidy", "business": "Boxwood",
+		"action": "save", "id": "tidy", "name": "Tidy", "business": "boxwood",
 		"result": "the thing is tidy",
 		"steps":  []map[string]any{{"id": "one", "instruction": "do it"}},
 	})
@@ -419,7 +419,7 @@ func TestSavingAWorkflowForAMissingBusinessIsRefused(t *testing.T) {
 	if !isErr {
 		t.Error("expected a refusal")
 	}
-	has(t, got, "Boxwood")
+	has(t, got, "boxwood")
 	if len(hv.calls) != 0 {
 		t.Errorf("nothing should have been written: %v", hv.calls)
 	}
@@ -443,7 +443,7 @@ func TestDeletingAsksFirstAndSaysWhatWouldBeLost(t *testing.T) {
 	if isErr {
 		t.Fatalf("the first call is not an error, it is a question: %s", got)
 	}
-	has(t, got, "Not done yet", "Poster", "Boxwood", "cannot be undone")
+	has(t, got, "Not done yet", "Poster", "boxwood", "cannot be undone")
 	if len(hv.calls) != 0 {
 		t.Fatalf("NOTHING may be written before the yes: %v", hv.calls)
 	}
@@ -484,7 +484,7 @@ func TestAConfirmationCannotBeMovedToAnotherTarget(t *testing.T) {
 	has(t, got, "different thing")
 
 	got, _ = hv.call(t, "knockbot_businesses", map[string]any{
-		"action": "remove", "name": "Boxwood", "confirm": tok})
+		"action": "remove", "name": "boxwood", "confirm": tok})
 	has(t, got, "different thing")
 
 	if len(hv.calls) != 0 {
@@ -538,7 +538,7 @@ func TestTheAskSaysAnOpenJobWillBlockIt(t *testing.T) {
 func TestMadeUpTokensDoNothing(t *testing.T) {
 	hv := newHarness(t)
 	got, _ := hv.call(t, "knockbot_businesses", map[string]any{
-		"action": "remove", "name": "Boxwood", "confirm": "abc123"})
+		"action": "remove", "name": "boxwood", "confirm": "abc123"})
 	has(t, got, "not one I gave out")
 	if len(hv.calls) != 0 {
 		t.Errorf("a made-up token removed a business: %v", hv.calls)
@@ -550,7 +550,7 @@ func TestEverythingDestructiveAsksFirst(t *testing.T) {
 		tool string
 		args map[string]any
 	}{
-		{"knockbot_businesses", map[string]any{"action": "remove", "name": "Boxwood"}},
+		{"knockbot_businesses", map[string]any{"action": "remove", "name": "boxwood"}},
 		{"knockbot_agents", map[string]any{"action": "delete", "id": "poster"}},
 		{"knockbot_workflows", map[string]any{"action": "delete", "id": "monthly-close"}},
 		{"knockbot_skills", map[string]any{"action": "delete", "id": "voice"}},

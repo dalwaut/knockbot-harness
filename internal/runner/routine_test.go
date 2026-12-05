@@ -19,7 +19,7 @@ func TestADueRoutineBecomesARealJob(t *testing.T) {
 	}
 	r.Routines = book
 
-	rt, err := book.Add(routine.Routine{Agent: "ledger", Project: "Boxwood",
+	rt, err := book.Add(routine.Routine{Agent: "ledger", Project: "boxwood",
 		Title: "Morning briefing", Details: "Yesterday's numbers.",
 		Schedule: "every day at 08:00"})
 	if err != nil {

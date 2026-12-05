@@ -109,7 +109,7 @@ func (h *Handler) snapshot() (view, error) {
 
 // business finds one however it was typed. A business is stored under a
 // one-word lower-case name, so "Boxwood" and "Test Co" have to find
-// Boxwood and test-co or every follow-up call fails on a name the same
+// boxwood and test-co or every follow-up call fails on a name the same
 // client was just given.
 func (v view) business(name string) *viewBiz {
 	for i := range v.Businesses {

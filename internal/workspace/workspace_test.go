@@ -14,7 +14,7 @@ func mgr(t *testing.T) *Manager {
 
 func TestProjectTreeCreated(t *testing.T) {
 	m := mgr(t)
-	root, err := m.ProjectRoot("Boxwood")
+	root, err := m.ProjectRoot("boxwood")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestProjectTreeCreated(t *testing.T) {
 			t.Errorf("missing %s", d)
 		}
 	}
-	home, err := m.AgentHome("Boxwood", "ledger")
+	home, err := m.AgentHome("boxwood", "ledger")
 	if err != nil || !strings.HasPrefix(home, root) {
 		t.Errorf("agent home %q not inside %q (%v)", home, root, err)
 	}
@@ -36,9 +36,9 @@ func TestResolveRefusesEscapes(t *testing.T) {
 	if _, err := m.ProjectRoot("vela"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := m.Resolve("Boxwood", "shared/october.csv"); err != nil {
+	if got, err := m.Resolve("boxwood", "shared/october.csv"); err != nil {
 		t.Fatalf("normal path should resolve: %v", err)
-	} else if !strings.Contains(got, "Boxwood") {
+	} else if !strings.Contains(got, "boxwood") {
 		t.Errorf("resolved outside the project: %s", got)
 	}
 
@@ -48,7 +48,7 @@ func TestResolveRefusesEscapes(t *testing.T) {
 		"/etc/passwd",              // absolute
 		"shared/../../vela/x",       // sneaking through a parent
 	} {
-		if _, err := m.Resolve("Boxwood", bad); err == nil {
+		if _, err := m.Resolve("boxwood", bad); err == nil {
 			t.Errorf("%q was allowed", bad)
 		}
 	}
@@ -57,7 +57,7 @@ func TestResolveRefusesEscapes(t *testing.T) {
 // A symlink must not smuggle a way out: resolution happens on the real path.
 func TestResolveRefusesSymlinkEscape(t *testing.T) {
 	m := mgr(t)
-	root, err := m.ProjectRoot("Boxwood")
+	root, err := m.ProjectRoot("boxwood")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,14 +65,14 @@ func TestResolveRefusesSymlinkEscape(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(root, "shared", "escape")); err != nil {
 		t.Skip("symlinks unavailable")
 	}
-	if _, err := m.Resolve("Boxwood", "shared/escape/loot.txt"); err == nil {
+	if _, err := m.Resolve("boxwood", "shared/escape/loot.txt"); err == nil {
 		t.Error("symlink escape was allowed")
 	}
 }
 
 func TestJobIsAGitRepoWithTheBriefCommitted(t *testing.T) {
 	m := mgr(t)
-	job, err := m.Job("Boxwood", "t0001", "# Chase invoices\n\nDrafts only.\n")
+	job, err := m.Job("boxwood", "t0001", "# Chase invoices\n\nDrafts only.\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,14 +83,14 @@ func TestJobIsAGitRepoWithTheBriefCommitted(t *testing.T) {
 	if !strings.Contains(hist, "Job t0001 opened") {
 		t.Errorf("brief not committed: %q", hist)
 	}
-	if again, _ := m.Job("Boxwood", "t0001", ""); again != job {
+	if again, _ := m.Job("boxwood", "t0001", ""); again != job {
 		t.Error("reopening a job made a new copy")
 	}
 }
 
 func TestChangesSnapshotDiscardRevert(t *testing.T) {
 	m := mgr(t)
-	job, err := m.Job("Boxwood", "t0002", "brief")
+	job, err := m.Job("boxwood", "t0002", "brief")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func read(t *testing.T, p string) string {
 // commits the job folder after every step.
 func TestScratchIsNeverCommitted(t *testing.T) {
 	m := mgr(t)
-	job, err := m.Job("Boxwood", "t0001", "brief")
+	job, err := m.Job("boxwood", "t0001", "brief")
 	if err != nil {
 		t.Fatal(err)
 	}
