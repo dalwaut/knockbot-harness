@@ -7,7 +7,7 @@ post, a payment, a deletion) waits for you first. When an agent needs you, it
 **knocks**: a Telegram message with buttons, or a card on the desk, and the
 default sound is a knock at a door.
 
-![The desk: four agents across three businesses, each waiting on one decision](docs/screenshots/desk.png)
+![The desk: five agents across three businesses, each waiting on one decision](docs/screenshots/desk.png)
 
 *The desk. Every agent that is waiting on you, across every business, with the
 decision it needs as buttons. Answer here or in Telegram; the job picks up where
@@ -52,10 +52,15 @@ working copy and writes `.knockbot/step.json` saying `continue`, `done`, `ask` o
 lets a run survive a reboot or a subscription limit, and turns a bad run into a
 `git reset` instead of a cleanup.
 
-![Working with an agent: it shortlists, you pick, it drafts and asks before going further](docs/screenshots/chat.png)
+![Talking to an agent: it reports what it did and asks before changing a booking](docs/screenshots/chat.png)
 
-*Talking to an agent. It offers a shortlist, you pick one, it starts a job, and
-it comes back with a question instead of guessing.*
+*Talking to an agent. Concierge says what it did, then asks before it changes a
+booking. The question is also a job, with its own buttons.*
+
+![A job at its approval step, with Approve and Refuse](docs/screenshots/job.png)
+
+*A job that has reached the step its workflow marks as needing you. It shows the
+workflow, the step, the round, what it cost so far, and the brief it was given.*
 
 ## What's in it
 
@@ -77,6 +82,15 @@ it comes back with a question instead of guessing.*
 *Capabilities. Every skill and connection an agent can be granted, who holds it,
 which businesses it is allowed in, and whether the agent may just do it, must ask
 first, or must leave it to a person.*
+
+## More screens
+
+| | |
+|---|---|
+| ![Businesses](docs/screenshots/businesses.png) | ![A workflow](docs/screenshots/workflow.png) |
+| **Businesses.** Each has its own Telegram bot, agents, open jobs, routines and weekly spend | **Workflows.** The steps an agent follows, where it asks, where it loops, and where it waits for approval |
+| ![Building an agent](docs/screenshots/new-agent.png) | |
+| **Building an agent.** The wizard drafts its rules and steps from a sentence, marks the step that waits for you, and lists what it will be granted | |
 
 ## Requirements
 

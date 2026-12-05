@@ -14,7 +14,7 @@
   "result": {
     "requirement": "A row in {table} with published = true, and two vault files updated: the chosen idea marked as published in {ideas}, and a new entry at the top of the Published section of {published_log} carrying the live URL, the idea it came from and this job's id. The last thing reported is the full link, {site}{blog_path}/<slug>. Nothing is published before Dale has seen the draft and said yes. The row's title, slug, excerpt and tags come from draft.meta.json unchanged.",
     "examples": [
-      "### The deploy succeeded. The old code kept serving.\n- **Live:** https://boxwood.example/blog/the-deploy-succeeded-the-old-code-kept-serving\n- **From idea:** The deploy succeeded. The old code kept serving.\n- **Job:** t0031 \u00b7 published 2026-09-14\n- **Covers:** why `systemctl enable --now` is a no-op on a running service, and what to do instead."
+      "### Five checks before a site goes live\n- **Live:** https://boxwood.example/blog/five-checks-before-a-site-goes-live\n- **From idea:** Five checks before a site goes live\n- **Job:** t0031 \u00b7 published 2026-09-14\n- **Covers:** the five checks, and the one most people skip."
     ]
   },
   "steps": [

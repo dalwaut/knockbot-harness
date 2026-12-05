@@ -4,17 +4,17 @@
   "description": "Look through what Dale has built lately, suggest posts, draft the one he picks, and stage it unpublished on the site.",
   "project": "boxwood",
   "bindings": {
-    "notes": "~/Vault/Projects",
+    "notes": "~/notes/projects",
     "since_days": 14,
     "site": "boxwood",
-    "supabase_project": "aggxspqzerfimqzkjgct",
+    "supabase_project": "your-project-ref",
     "table": "blog_posts"
   },
   "result": {
     "requirement": "A row in blog_posts with published = false, holding title, slug, body, excerpt and tags. Dale flips published himself. Nothing is ever inserted already live.",
     "examples": [
-      "Title: 'A deploy that reported success and served the old code'. Body opens with the symptom, names the one-line cause (systemctl enable --now is a no-op on a running service), ends with what to do instead. ~400 words.",
-      "Title: 'The local test that proves nothing'. About a tunnel URL resolving to a private address from inside the tailnet. Short, one code block, one takeaway."
+      "Title: 'Five checks before a site goes live'. Body opens with the problem a reader has, gives the five checks one line each, ends with what to do first. ~400 words.",
+      "Title: 'Choosing a booking system'. Three options compared on price and on what each does badly. Short, one table, one takeaway."
     ]
   },
   "steps": [
@@ -34,7 +34,7 @@
     {
       "id": "draft",
       "skill": "draft-post",
-      "do": "Write the post in the site's voice: 'short posts on what I'm building, what broke, and what I'm still figuring out. Mostly engineering, occasionally meta.' Lead with the symptom, name the cause plainly, end with what to do instead.",
+      "do": "Write the post in the site's voice: 'plain, practical posts for small business owners. No jargon.' Lead with the symptom, name the cause plainly, end with what to do instead.",
       "next": "review"
     },
     {
