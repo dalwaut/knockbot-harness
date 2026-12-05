@@ -301,6 +301,9 @@ fi
 
 section "The full protocol suite, against a throwaway server"
 HOME_DIR="$(mktemp -d)"
+# A fresh install has no agents, and the suite assigns a job to one.
+KNOCKBOT_HOME="$HOME_DIR" /tmp/knockbot-verify agent add inbox "Email triage and drafting" \
+    --project selftest --operates "Draft replies. Never send." >/dev/null
 KNOCKBOT_HOME="$HOME_DIR" KNOCKBOT_APPROVE_SECRET=verify \
     /tmp/knockbot-verify serve --port 8791 >"$HOME_DIR/out" 2>&1 &
 SRV=$!

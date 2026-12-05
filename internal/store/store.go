@@ -448,21 +448,12 @@ func WriteJSON(path string, v any) error {
 	return os.Rename(tmp, path)
 }
 
+// Seed is the state of a fresh install: no agents and no jobs. An agent belongs
+// to a business and a fresh install has none yet, so a seeded agent would be
+// working for a business that does not exist. The first agent is built in the
+// viewer, by /newagent in a business's group, or with knockbot agent add.
 func Seed() State {
-	return State{Agents: []Agent{
-		{ID: "ledger", Name: "Ledger", Job: "Bookkeeping and invoice chasing",
-			Operates: "Reconcile against the bank export. Flag anything unmatched. Never send an email without approval.",
-			Project:  "boxwood",
-			Grants:   []string{"bank-export", "reconcile-invoices", "draft-email", "gmail"}},
-		{ID: "inbox", Name: "Inbox", Job: "Email triage and drafting",
-			Operates: "Sort incoming mail, draft replies, hold every draft for approval. Never send.",
-			Project:  "boxwood",
-			Grants:   []string{"gmail", "draft-email", "telegram"}},
-		{ID: "analytics", Name: "Analytics", Job: "Traffic and performance reporting",
-			Operates: "Read-only. Summarise weekly numbers with links to the source. Separate facts from guesses.",
-			Project:  "vela",
-			Grants:   []string{"ga4", "weekly-traffic-summary", "publish-post"}},
-	}, Tasks: []Task{}}
+	return State{Agents: []Agent{}, Tasks: []Task{}}
 }
 
 // ReplaceAgents swaps the agent list wholesale. Used when grants change.

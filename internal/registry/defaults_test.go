@@ -1,6 +1,9 @@
 package registry
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Granting was per agent with no way to say "all of them", so anything meant for
 // everyone was granted by hand to whoever existed that day and missed on the next
@@ -191,6 +194,18 @@ func TestTheSeedIsScopedToNobody(t *testing.T) {
 		if len(c.Projects) != 0 {
 			t.Errorf("seed capability %q is scoped to %v; an example belongs to "+
 				"every business or it teaches nobody", c.ID, c.Projects)
+		}
+	}
+}
+
+// The seed is read by people who are not the person it was built for. A summary
+// that names somebody tells everybody else the example is not about them.
+func TestTheSeedNamesNobody(t *testing.T) {
+	for _, c := range Seed() {
+		for _, name := range []string{"Dale"} {
+			if strings.Contains(c.Summary, name) || strings.Contains(c.Name, name) {
+				t.Errorf("%s names %s: %q", c.ID, name, c.Summary)
+			}
 		}
 	}
 }

@@ -51,6 +51,14 @@ func harness(t *testing.T, brain Brain) (*Runner, *store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A fresh install has no agents, so the jobs here need one of their own.
+	if err := st.ReplaceAgents([]store.Agent{{ID: "ledger", Name: "Ledger",
+		Job:      "Bookkeeping and invoice chasing",
+		Operates: "Reconcile against the bank export. Flag anything unmatched. Never send an email without approval.",
+		Project:  "boxwood",
+		Grants:   []string{"bank-export", "reconcile-invoices", "draft-email", "gmail"}}}); err != nil {
+		t.Fatal(err)
+	}
 	reg, err := registry.Open(filepath.Join(dir, "registry.json"))
 	if err != nil {
 		t.Fatal(err)
